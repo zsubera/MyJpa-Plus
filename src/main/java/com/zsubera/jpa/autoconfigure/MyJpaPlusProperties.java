@@ -20,6 +20,9 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  *     max-results: 10000
  *     deep-pagination-offset-threshold: 100000
  *     deep-pagination-offset-limit: -1  # -1=禁用硬限制，>0=超过此值抛出异常
+ *   encrypt:
+ *     validate-on-startup: true          # 用到加密字段时，启动校验密钥可用性（失败阻止启动）
+ *     fail-on-wiring-error: true         # @Encrypt 漏 @Convert 时阻止启动
  * }</pre>
  *
  * <p>
@@ -49,6 +52,12 @@ public class MyJpaPlusProperties {
     /** 缓存相关配置。 */
     private Cache cache = new Cache();
 
+    /** 启动期实体字段与数据库列一致性校验。 */
+    private SchemaValidation schemaValidation = new SchemaValidation();
+
+    /** 字段加密（@Encrypt）启动校验配置。 */
+    private Encrypt encrypt = new Encrypt();
+
     /**
      * 数据库方言。留空表示自动检测（从 JDBC 元数据推断）。
      *
@@ -65,6 +74,22 @@ public class MyJpaPlusProperties {
     void validate() {
         query.validate();
         monitoring.validate();
+    }
+
+    public SchemaValidation getSchemaValidation() {
+        return schemaValidation;
+    }
+
+    public void setSchemaValidation(SchemaValidation schemaValidation) {
+        this.schemaValidation = schemaValidation;
+    }
+
+    public Encrypt getEncrypt() {
+        return encrypt;
+    }
+
+    public void setEncrypt(Encrypt encrypt) {
+        this.encrypt = encrypt;
     }
 
     public SoftDelete getSoftDelete() {
@@ -105,6 +130,71 @@ public class MyJpaPlusProperties {
 
     public void setDialect(String dialect) {
         this.dialect = dialect;
+    }
+
+    /**
+     * 启动期实体字段与数据库列一致性校验：数据库列 NOT NULL 有默认值、而实体字段无默认值时告警，
+     * 避免运行期出现 "Column 'x' cannot be null"。
+     */
+    public static class SchemaValidation {
+        /** 是否启用。默认 {@code true}（只告警，不阻断启动）。 */
+        private boolean enabled = true;
+
+        /** 最多输出多少条告警，避免刷屏。 */
+        private int maxWarnings = 20;
+
+        public boolean isEnabled() {
+            return enabled;
+        }
+
+        public void setEnabled(boolean enabled) {
+            this.enabled = enabled;
+        }
+
+        public int getMaxWarnings() {
+            return maxWarnings;
+        }
+
+        public void setMaxWarnings(int maxWarnings) {
+            this.maxWarnings = maxWarnings;
+        }
+    }
+
+    /**
+     * 字段加密（{@code @Encrypt}）启动校验。
+     *
+     * <p>仅在应用确实使用了加密字段（实体存在 {@code @Encrypt} 或
+     * {@code @Convert(converter = EncryptConverter.class)}）时才校验密钥，
+     * 未使用加密的项目不受影响。</p>
+     */
+    public static class Encrypt {
+        /**
+         * 启动时校验加密链路可用（密钥存在 + 长度合法 + 加解密往返一致）。
+         * 默认 {@code true}；失败会阻止启动。
+         */
+        private boolean validateOnStartup = true;
+
+        /**
+         * 发现 {@code @Encrypt} 字段缺少 {@code @Convert(converter = EncryptConverter.class)} 时：
+         * {@code true}=阻止启动（默认，避免字段静默明文入库），{@code false}=仅 ERROR 日志。
+         */
+        private boolean failOnWiringError = true;
+
+        public boolean isValidateOnStartup() {
+            return validateOnStartup;
+        }
+
+        public void setValidateOnStartup(boolean validateOnStartup) {
+            this.validateOnStartup = validateOnStartup;
+        }
+
+        public boolean isFailOnWiringError() {
+            return failOnWiringError;
+        }
+
+        public void setFailOnWiringError(boolean failOnWiringError) {
+            this.failOnWiringError = failOnWiringError;
+        }
     }
 
     public static class SoftDelete {

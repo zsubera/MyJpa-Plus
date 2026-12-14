@@ -67,6 +67,8 @@ import java.util.Optional;
  * <li>{@code myjpa-plus.query.lambda-cache-size} — Lambda 缓存大小（默认：4096）
  * <li>{@code spring.jpa.properties.jakarta.persistence.query.timeout} — 查询超时时间（毫秒），Spring Boot 标准属性
  * <li>{@code myjpa-plus.auto-repository-base-class} — 自动注册 DefaultMyJpaRepository 为仓库基类（默认：true）
+ * <li>{@code myjpa-plus.encrypt.validate-on-startup} — 用到加密字段时，启动校验密钥可用性（默认：true；失败阻止启动）
+ * <li>{@code myjpa-plus.encrypt.fail-on-wiring-error} — {@code @Encrypt} 缺 {@code @Convert} 时阻止启动（默认：true）
  * </ul>
  */
 @AutoConfiguration
@@ -74,7 +76,8 @@ import java.util.Optional;
 @EnableConfigurationProperties(MyJpaPlusProperties.class)
 @Import({SoftDeleteFilterBean.class, MyJpaPlusAutoConfiguration.ModuleCompatibilityChecker.class,
     MyJpaPlusAutoConfiguration.MyJpaPlusConfigInitializer.class, MyJpaPlusAutoConfiguration.JpaAuditingConfig.class,
-    MyJpaPlusAutoConfiguration.SlowQueryListenerRegistrar.class})
+    MyJpaPlusAutoConfiguration.SlowQueryListenerRegistrar.class,
+    EntityColumnConsistencyChecker.class, EncryptionStartupValidator.class})
 public class MyJpaPlusAutoConfiguration {
 
     private static final Logger log = LoggerFactory.getLogger(MyJpaPlusAutoConfiguration.class);
