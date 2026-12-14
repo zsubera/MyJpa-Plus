@@ -185,18 +185,24 @@ int affected = new MergeSpec<>(User.class)
 @Entity
 public class User {
     @Encrypt
-    @Column(name = "id_card")
+    @Convert(converter = EncryptConverter.class)   // 必须显式声明，@Encrypt 本身不启用转换器
+    @Column(name = "id_card", length = 128)         // 密文更长，列宽要留足
     private String idCard;
 }
 
 // 读写自动加解密，数据库存储密文
 user.setIdCard("110101199001011234");
 userRepository.save(user);
-// 数据库：AES-GCM 密文
+// 数据库：AES-GCM 密文（v1:...，约 3 + 4*ceil((字节数+28)/3) 字符）
 
 String idCard = userRepository.findById(1L).getIdCard();
 // 返回明文："110101199001011234"
 ```
+
+> **加密的三个坑，框架已做启动校验**（`EncryptionStartupValidator`）：
+> 1. 只写 `@Encrypt` 不写 `@Convert(converter = EncryptConverter.class)` → 字段按明文入库；校验默认**阻止启动**（`myjpa-plus.encrypt.fail-on-wiring-error=false` 降级为告警）。
+> 2. 没配 `MYJPA_ENCRYPT_KEY` → 校验直接报错中止启动，不再等到首次读写才 500。
+> 3. 列宽不够（少于 43 字符，或建议的 64）→ 实体列校验告警（`EntityColumnConsistencyChecker`）。
 
 ### 字段脱敏
 

@@ -3,6 +3,39 @@
 所有显著变更均记录在本文件中。格式基于 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
 版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [1.3.12] - 2026-12-15
+
+> 本版本包含两部分：① 2026-12-14 在 jcc-platform 项目实战中发现并已合入源码、但未记录的改动（此前版本号停留在 1.3.11）；② 字段加密链路的启动校验与加固。
+
+### 新增
+
+- **`EncryptionStartupValidator`（启动期加密校验，fail-fast）** —— 由 `MyJpaPlusAutoConfiguration` 通过 `@Import` 注册：
+  - 扫描实体（含 `@Embeddable`）：`@Encrypt` 字段缺少 `@Convert(converter = EncryptConverter.class)` 时**阻止启动**，避免字段静默明文入库（`myjpa-plus.encrypt.fail-on-wiring-error=false` 可降级为 ERROR 日志）
+  - 实体使用了加密字段时调用 `EncryptConverter.verifyEncryptionReady()` 校验密钥可用性，失败**阻止启动**
+  - 仅在实体确实使用加密字段时生效，未使用加密的项目不受影响；关闭：`myjpa-plus.encrypt.validate-on-startup=false`
+- **`EncryptConverter.verifyEncryptionReady()`** —— fail-fast 校验：密钥存在/长度合法 + 加解密往返一致
+  - 与 `warmUpKeyCacheSync()` 区分：后者保持"失败只记 WARN、不抛异常"的原有语义（javadoc 已注明不能用于 fail-fast）
+- **`EncryptConverter.MIN_CIPHERTEXT_LENGTH`（43）与 `requiredColumnLength(int)`** —— 密文最小长度常量与列宽估算公式 `3 + 4*ceil((明文字节数 + 28) / 3)`
+- **`MyJpaPlusProperties.Encrypt`** —— `myjpa-plus.encrypt.validate-on-startup`（默认 true）、`myjpa-plus.encrypt.fail-on-wiring-error`（默认 true）
+- **`EntityColumnConsistencyChecker` 加密字段列检查** —— 加密字段列必须可空；列宽 < 43 告警（写入必然 Data too long），< 64 提示建议 ≥ 128
+- **1.3.12 批次（源码已随本版本发布，补记）**
+  - `DefaultMyJpaRepository(Class<T>, EntityManager)` 便捷构造器
+  - `MyJpaTemplate` / `MyJpaTemplateOperations` 新增 `findOne(Class, QuerySpec, EntityGraphHelper)` 重载
+  - `EntityColumnConsistencyChecker` 启动期实体字段 vs 数据库列校验（`myjpa-plus.schema-validation.enabled` / `max-warnings`）
+  - `GraphPath` 类型安全关联路径、`EntityGraphHelper` Lambda 便捷入口
+
+### 修复
+
+- **`EncryptConverter.convertToEntityAttribute("")` 抛 `encrypted data too short (0 bytes)`** —— 历史库里明文空串（未加密时代遗留）会让读取实体直接崩溃；现在空串原样返回 `""`（`null` 仍返回 `null`）
+- **1.3.12 批次（源码已随本版本发布，补记）**
+  - 软删除方言探测失败：事务内 `em.unwrap(Connection)` 抛异常且未显式配置方言时会误判为 PostgreSQL，生成双引号标识符导致 MySQL 语法错 —— 新增 `detectFromDialectObject()`（读取 `JdbcEnvironment.getDialect()`，事务内可用）；`detectFromConnection` 增加 JDBC URL 前缀判断
+  - `delete(entity)` 对游离实体抛 `Removing a detached instance` —— 改为先 `contains` 判断，游离时按 id 查回受管实例，不存在则幂等返回
+
+### 变更
+
+- `@Encrypt`、`EncryptConverter` javadoc 与 README 的用法示例补齐 `@Convert(converter = EncryptConverter.class)`（此前示例只写 `@Encrypt`，照抄会导致明文入库）
+- `@Encrypt` javadoc 补充：标记注解不启用转换器、密文长度与列宽要求
+
 ## [1.3.11] - 2026-07-20
 
 ### 变更

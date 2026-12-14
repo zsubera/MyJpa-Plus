@@ -273,7 +273,10 @@ IN 子句硬限制:        5,000 参数（可配置）
 ### 第 7 层：加密安全（加密）
 
 ```
-@Encrypt 字段
+@Encrypt 字段（必须与 @Convert(converter = EncryptConverter.class) 同用）
+  → 启动校验: EncryptionStartupValidator（漏配 @Convert → 阻止启动；密钥往返校验失败 → 阻止启动）
+  → 空值策略: null → null；历史明文空串原样返回 ""（不再抛 too short）
+  → 列宽: 密文 ≥ 43 字符（3 + 4*ceil((明文字节数+28)/3)），EntityColumnConsistencyChecker 启动告警
   → 算法: AES/GCM/NoPadding（认证加密，128 位标签）
   → 密钥派生: PBKDF2WithHmacSHA256（600,000 次迭代）
   → 多版本密钥轮换: v1:key1,v2:key2 格式
