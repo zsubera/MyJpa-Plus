@@ -506,6 +506,51 @@ public interface ConditionBuilder<E, SELF extends ConditionBuilder<E, SELF>> ext
     }
 
     /**
+     * 添加整型 IN 条件（{@code field IN (values)}），避免 {@code in(field, 0, 1)} 在
+     * {@code Object...} 与 {@code Collection<?>} 两个重载间产生推断歧义。
+     *
+     * <pre>{@code
+     * s.inInts(SysMenu::getType, 0, 1);
+     * }</pre>
+     *
+     * @param field 实体属性的方法引用
+     * @param values 整型值（至少一个）
+     * @return 当前构建器以支持链式调用
+     */
+    default SELF inInts(SFunction<E, ?> field, int... values) {
+        requireField(field);
+        if (values == null || values.length == 0) {
+            throw new IllegalArgumentException("values must not be null or empty");
+        }
+        Object[] boxed = new Object[values.length];
+        for (int i = 0; i < values.length; i++) {
+            boxed[i] = values[i];
+        }
+        conditions().add(new ConditionNode.SimpleNode(resolveProperty(field), boxed, ConditionNode.Op.IN));
+        return self();
+    }
+
+    /**
+     * 添加整型 NOT IN 条件，见 {@link #inInts}。
+     *
+     * @param field 实体属性的方法引用
+     * @param values 整型值（至少一个）
+     * @return 当前构建器以支持链式调用
+     */
+    default SELF notInInts(SFunction<E, ?> field, int... values) {
+        requireField(field);
+        if (values == null || values.length == 0) {
+            throw new IllegalArgumentException("values must not be null or empty");
+        }
+        Object[] boxed = new Object[values.length];
+        for (int i = 0; i < values.length; i++) {
+            boxed[i] = values[i];
+        }
+        conditions().add(new ConditionNode.SimpleNode(resolveProperty(field), boxed, ConditionNode.Op.NOT_IN));
+        return self();
+    }
+
+    /**
      * 添加使用 {@link Collection} 的 IN 条件：{@code field IN (values)}。
      *
      * @param field 实体属性的方法引用
