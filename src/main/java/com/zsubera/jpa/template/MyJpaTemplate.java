@@ -760,6 +760,41 @@ public class MyJpaTemplate implements MyJpaTemplateOperations {
         return results.isEmpty() ? Optional.empty() : Optional.of(results.get(0));
     }
 
+    /**
+     * 查找单个实体，并应用实体图急加载关联。
+     *
+     * <pre>{@code
+     * Optional<SysRole> role = jpa.findOne(SysRole.class,
+     *     QuerySpec.of(s -> s.eq(SysRole::getCode, "admin")),
+     *     EntityGraphHelper.forEntity(SysRole.class).add(SysRole::getUserRoles));
+     * }</pre>
+     */
+    @Override
+    @Transactional(readOnly = true)
+    public <T> Optional<T> findOne(Class<T> entityClass, QuerySpec<T> spec, EntityGraphHelper<T> entityGraph) {
+        validateQueryParams(entityClass, spec);
+        Specification<T> dataSpec = spec;
+        if (shouldApplySoftDeleteFilter()) {
+            Specification<T> sdSpec = SoftDeleteHelper.isNotDeleted(entityClass);
+            dataSpec = spec != null ? spec.and(sdSpec) : sdSpec;
+        }
+        CriteriaBuilder cb = entityManager.getCriteriaBuilder();
+        CriteriaQuery<T> cq = cb.createQuery(entityClass);
+        Root<T> root = cq.from(entityClass);
+        jakarta.persistence.criteria.Predicate predicate = dataSpec.toPredicate(root, cq, cb);
+        if (predicate != null) {
+            cq.where(predicate);
+        }
+        TypedQuery<T> query = entityManager.createQuery(cq);
+        query.setMaxResults(1);
+        spec.applyQuerySettings(query);
+        if (entityGraph != null) {
+            entityGraph.apply(query, entityManager);
+        }
+        List<T> results = query.getResultList();
+        return results.isEmpty() ? Optional.empty() : Optional.of(results.get(0));
+    }
+
     // ---- 计数方法 ----
 
     /**

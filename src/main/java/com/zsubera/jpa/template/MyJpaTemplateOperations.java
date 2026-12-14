@@ -217,6 +217,20 @@ public interface MyJpaTemplateOperations {
     <T> Optional<T> findOne(Class<T> entityClass, QuerySpec<T> spec);
 
     /**
+     * 根据给定的 {@link QuerySpec} 查找单个实体，并应用实体图急加载关联。
+     *
+     * <p>区别于 {@link #findAll(Class, QuerySpec, EntityGraphHelper)}：返回单条，
+     * 适合"查一条带关联的详情"场景。</p>
+     *
+     * @param entityClass 实体类
+     * @param spec        查询规约
+     * @param entityGraph 用于急切加载的实体图（可为 null，等价于不加载）
+     * @param <T>         实体类型
+     * @return 包含实体的 {@link Optional}，如果未找到则为空
+     */
+    <T> Optional<T> findOne(Class<T> entityClass, QuerySpec<T> spec, EntityGraphHelper<T> entityGraph);
+
+    /**
      * 根据给定的 {@link Specification} 查找单个实体。
      *
      * @param entityClass 实体类

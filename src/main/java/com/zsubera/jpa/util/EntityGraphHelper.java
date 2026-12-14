@@ -1,6 +1,9 @@
 package com.zsubera.jpa.util;
 
 import com.zsubera.jpa.spec.QuerySpec;
+import com.zsubera.jpa.graph.GraphPath;
+import com.zsubera.jpa.spec.SFunction;
+import com.zsubera.jpa.util.LambdaUtils;
 import jakarta.persistence.AttributeNode;
 import jakarta.persistence.EntityGraph;
 import jakarta.persistence.EntityManager;
@@ -142,12 +145,18 @@ public final class EntityGraphHelper<T> {
      * @param attributePaths 一个或多个属性路径
      * @return 当前实例，支持链式调用
      */
-    public EntityGraphHelper<T> add(String... attributePaths) {
+    public EntityGraphHelper<T> addAll(String... attributePaths) {
+        if (attributePaths == null || attributePaths.length == 0) {
+            throw new IllegalArgumentException("attributePaths must not be null or empty");
+        }
         for (String path : attributePaths) {
             add(path);
         }
+        // 批量添加后"最后路径"不明确，清空以免后续 nestAfter/nestField 静默下钻到最后一个属性
+        lastAddedPath = null;
         return this;
     }
+
 
     /**
      * 移除指定的属性路径。
@@ -207,6 +216,240 @@ public final class EntityGraphHelper<T> {
         String nestedPath = lastAddedPath + "." + attributeName;
         add(nestedPath);
         return this;
+    }
+
+    /**
+     * 向实体图添加单个属性（Lambda 版本，类型安全）。
+     *
+     * <p>与 {@link #add(String)} 等价，但属性名由方法引用推导，重命名字段时编译器会报错：</p>
+     *
+     * <pre>{@code
+     * EntityGraphHelper.forEntity(Order.class)
+     *     .add(Order::getCustomer)
+     *     .add(Order::getItems);
+     * }</pre>
+     *
+     * @param attribute 实体属性方法引用（如 {@code Order::getCustomer}）
+     * @param <R> 属性类型
+     * @return 当前实例，支持链式调用
+     * @throws IllegalArgumentException 如果 attribute 为 null 或无法解析出属性名
+     */
+    public <R> EntityGraphHelper<T> add(SFunction<T, R> attribute) {
+        return add(resolveAttributeName(attribute, false));
+    }
+
+    /**
+     * 向实体图添加多个属性（Lambda 版本，类型安全）。
+     *
+     * <p>与 {@link #addAll(String...)} 分开命名，避免两者在可变参数调用下产生重载歧义。</p>
+     *
+     * @param attributes 实体属性方法引用
+     * @param <R> 属性类型
+     * @return 当前实例，支持链式调用
+     */
+    @SafeVarargs
+    public final <R> EntityGraphHelper<T> addAllFields(SFunction<T, R>... attributes) {
+        if (attributes == null || attributes.length == 0) {
+            throw new IllegalArgumentException("attributes must not be null or empty");
+        }
+        for (SFunction<T, R> attribute : attributes) {
+            add(attribute);
+        }
+        lastAddedPath = null;
+        return this;
+    }
+
+
+    /**
+     * 向实体图添加嵌套属性：父关联用 Lambda 指定，子属性用属性名。
+     *
+     * <p>为什么子属性不能用方法引用：Java 的方法引用在 {@code SFunction<?, ?>} 这类
+     * 通配符形参下无法推断参数类型（编译报"方法引用无效"），而用具体 {@code P} 又会在
+     * 链式调用中被上一次推断带偏。因此父关联用 Lambda（可校验、可重构），子属性用
+     * 属性名字符串，并在构建时做父关联类型校验。</p>
+     *
+     * <pre>{@code
+     * EntityGraphHelper.forEntity(SysRole.class)
+     *     .add(SysRole::getRoleMenus)
+     *     .nest(SysRole::getRoleMenus, "menu")      // → "roleMenus.menu"
+     *     .add(SysRole::getUserRoles);
+     * }</pre>
+     *
+     * @param parent        父关联属性（如 SysRole::getRoleMenus，必须是关联）
+     * @param attrPath      父实体上的属性名（支持点号继续下钻，如 "menu.perms"）
+     * @return 当前实例，支持链式调用
+     * @throws IllegalArgumentException 父属性不存在或不是关联
+     */
+    public EntityGraphHelper<T> nest(SFunction<T, ?> parent, String attrPath) {
+        if (parent == null || attrPath == null || attrPath.isEmpty()) {
+            throw new IllegalArgumentException("parent and attrPath must not be null or empty");
+        }
+        String parentPath = LambdaUtils.getPropertyName(parent);
+        Class<?> declared = resolveAssociationTarget(entityClass, parentPath);
+        if (declared == null) {
+            throw new IllegalArgumentException("Attribute '" + parentPath + "' is not an association on "
+                + entityClass.getSimpleName());
+        }
+        add(parentPath + "." + attrPath);
+        return this;
+    }
+
+    /**
+     * 向实体图添加嵌套属性（链式简写，从"上一次 add/nest 的路径"继续下钻）。
+     *
+     * <pre>{@code
+     * helper.add("parent").nestAfter("category");   // → parent.category
+     * }</pre>
+     *
+     * <p><strong>注意</strong>：连续批量添加（{@link #addAll} / {@link #addAllFields}）之后
+     * "最后路径"不明确，框架会清空它，此时本方法抛 {@link IllegalStateException}，
+     * 请改用 {@link #nest(SFunction, String)} 显式指定父关联。</p>
+     *
+     * @param attributeName 嵌套属性名（支持点号继续下钻，如 {@code "category.name"}）
+     * @return 当前实例，支持链式调用
+     * @throws IllegalStateException    没有可下钻的明确父路径
+     * @throws IllegalArgumentException 属性名为空
+     */
+    public EntityGraphHelper<T> nestAfter(String attributeName) {
+        if (lastAddedPath == null) {
+            throw new IllegalStateException("No unambiguous previous path to nest from. "
+                + "Call add(path) first, or use nest(parent, attrPath) to specify the parent explicitly.");
+        }
+        if (attributeName == null || attributeName.isEmpty()) {
+            throw new IllegalArgumentException("attributeName must not be null or empty");
+        }
+        return nest(attributeName);
+    }
+
+    /**
+     * @deprecated 命名与 {@code nest(...)} 系列不一致且易与 {@code nest(null)} 混淆，请使用
+     *             {@link #nestAfter(String)}。
+     */
+    @Deprecated(since = "1.3.12", forRemoval = true)
+    public <R> EntityGraphHelper<T> nestField(SFunction<R, ?> attribute) {
+        if (attribute == null) {
+            throw new IllegalArgumentException("attribute must not be null");
+        }
+        return nestAfter(LambdaUtils.getPropertyName(attribute));
+    }
+
+    /**
+     * 用类型安全的 {@link GraphPath} 添加属性（支持多级嵌套）。
+     *
+     * <pre>{@code
+     * GraphPath<SysRole, SysMenu> path = GraphPath.of(SysRole.class)
+     *         .then(SysRole::getRoleMenus)
+     *         .then(SysRoleMenu::getMenu);
+     * EntityGraphHelper.forEntity(SysRole.class).add(path);
+     * }</pre>
+     *
+     * @param path 从本实体出发的路径
+     * @param <E>  路径末端类型
+     * @return 当前实例，支持链式调用
+     * @throws IllegalArgumentException 路径为空、根类型不匹配
+     */
+    public <E> EntityGraphHelper<T> add(GraphPath<T, E> path) {
+        if (path == null) {
+            throw new IllegalArgumentException("path must not be null");
+        }
+        if (path.isEmpty()) {
+            throw new IllegalArgumentException("path must contain at least one segment");
+        }
+        if (!path.rootType().equals(entityClass)) {
+            throw new IllegalArgumentException("path root " + path.rootType().getName()
+                + " does not match entity " + entityClass.getName());
+        }
+        add(path.attributePath());
+        return this;
+    }
+
+    /**
+     * 校验属性是否为本实体的可加载关联（用于快速失败，避免图里写了非法路径到运行时才报错）。
+     *
+     * <p>仅校验第一层；嵌套子路径由 JPA 在构建 {@link EntityGraph} 时校验。</p>
+     *
+     * @param attribute 属性方法引用
+     * @return 当前实例，支持链式调用
+     * @throws IllegalArgumentException 属性不存在或不是关联类型
+     */
+    public <R> EntityGraphHelper<T> requireAssociation(SFunction<T, R> attribute) {
+        resolveAttributeName(attribute, true);
+        return this;
+    }
+
+    /**
+     * 从方法引用解析属性名；{@code requireAssociation=true} 时额外校验必须是关联属性
+     * （@OneToOne / @OneToMany / @ManyToOne / @ManyToMany）。
+     */
+    private <R> String resolveAttributeName(SFunction<T, R> attribute, boolean requireAssociation) {
+        if (attribute == null) {
+            throw new IllegalArgumentException("attribute must not be null");
+        }
+        String name = LambdaUtils.getPropertyName(attribute);
+        if (requireAssociation) {
+            try {
+                java.lang.reflect.Field field = findField(entityClass, name);
+                boolean association = field.isAnnotationPresent(jakarta.persistence.OneToMany.class)
+                    || field.isAnnotationPresent(jakarta.persistence.ManyToOne.class)
+                    || field.isAnnotationPresent(jakarta.persistence.OneToOne.class)
+                    || field.isAnnotationPresent(jakarta.persistence.ManyToMany.class);
+                if (!association) {
+                    throw new IllegalArgumentException(
+                        "Attribute '" + name + "' of " + entityClass.getSimpleName()
+                            + " is not an association (@OneToMany/@ManyToOne/@OneToOne/@ManyToMany)");
+                }
+            } catch (NoSuchFieldException e) {
+                throw new IllegalArgumentException(
+                    "Attribute '" + name + "' not found on " + entityClass.getSimpleName(), e);
+            }
+        }
+        return name;
+    }
+
+    /**
+     * 解析本实体某关联属性的目标类型（取集合/单值泛型实参）。
+     * 解析不出来时返回 null（不阻断，交给 JPA 校验）。
+     */
+    @SuppressWarnings("unchecked")
+    private static Class<?> resolveAssociationTarget(Class<?> entityClass, String attributePath) {
+        try {
+            java.lang.reflect.Field field = findField(entityClass, attributePath);
+            boolean association = field.isAnnotationPresent(jakarta.persistence.OneToMany.class)
+                || field.isAnnotationPresent(jakarta.persistence.ManyToOne.class)
+                || field.isAnnotationPresent(jakarta.persistence.OneToOne.class)
+                || field.isAnnotationPresent(jakarta.persistence.ManyToMany.class);
+            if (!association) {
+                // 基本类型/嵌入字段不能作为图容器，返回 null 让调用方给出明确错误
+                return null;
+            }
+            java.lang.reflect.Type generic = field.getGenericType();
+            if (generic instanceof java.lang.reflect.ParameterizedType pt) {
+                java.lang.reflect.Type arg = pt.getActualTypeArguments()[0];
+                if (arg instanceof java.lang.Class<?> c) {
+                    return c;
+                }
+            }
+            if (field.getType() != null && !field.getType().isPrimitive()) {
+                return field.getType();
+            }
+        } catch (NoSuchFieldException e) {
+            throw new IllegalArgumentException(
+                "Attribute '" + attributePath + "' not found on " + entityClass.getSimpleName(), e);
+        }
+        return null;
+    }
+
+    /** 沿继承链查找字段（支持 @MappedSuperclass 的父类字段）。 */
+    private static java.lang.reflect.Field findField(Class<?> type, String name) throws NoSuchFieldException {
+        Class<?> current = type;
+        while (current != null && current != Object.class) {
+            try {
+                return current.getDeclaredField(name);
+            } catch (NoSuchFieldException ignored) {
+                current = current.getSuperclass();
+            }
+        }
+        throw new NoSuchFieldException(type.getName() + "." + name);
     }
 
     /**

@@ -124,7 +124,7 @@ class EntityGraphHelperTest {
 
     @Test
     void testAddMultipleAttributesViaVarargs() {
-        EntityGraphHelper<TestEntity> helper = EntityGraphHelper.forEntity(TestEntity.class).add("name", "status");
+        EntityGraphHelper<TestEntity> helper = EntityGraphHelper.forEntity(TestEntity.class).addAll("name", "status");
         Map<String, Object> hints = helper.toHints(em);
         assertFalse(hints.isEmpty());
         assertEquals(1, hints.size());
@@ -242,7 +242,7 @@ class EntityGraphHelperTest {
     @Test
     void testVarargsWithDotPaths() {
         EntityGraphHelper<TestEntity> helper =
-            EntityGraphHelper.forEntity(TestEntity.class).add("parent.category", "name");
+            EntityGraphHelper.forEntity(TestEntity.class).addAll("parent.category", "name");
         EntityGraph<TestEntity> graph = helper.buildGraph(em);
         assertNotNull(graph);
         assertEquals(2, graph.getAttributeNodes().size());
