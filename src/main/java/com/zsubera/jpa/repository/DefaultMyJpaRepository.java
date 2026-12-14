@@ -355,6 +355,28 @@ public class DefaultMyJpaRepository<T, ID> extends SimpleJpaRepository<T, ID> im
         }
     }
 
+    /**
+     * 便捷构造器：只需实体类与 EntityManager，内部自行构建 {@link JpaEntityInformation}。
+     *
+     * <p>自定义仓储基类（{@code <接口名>Impl extends DefaultMyJpaRepository}）可直接写：</p>
+     *
+     * <pre>{@code
+     * public class SysUserRepositoryImpl extends DefaultMyJpaRepository<SysUser, Long>
+     *         implements SysUserRepository {
+     *     public SysUserRepositoryImpl(EntityManager em) {
+     *         super(SysUser.class, em);
+     *     }
+     * }
+     * }</pre>
+     *
+     * @param entityClass   实体类
+     * @param entityManager EntityManager
+     */
+    public DefaultMyJpaRepository(Class<T> entityClass, EntityManager entityManager) {
+        this(org.springframework.data.jpa.repository.support.JpaEntityInformationSupport
+            .getEntityInformation(entityClass, entityManager), entityManager);
+    }
+
     public DefaultMyJpaRepository(JpaEntityInformation<T, ?> entityInformation, EntityManager entityManager) {
         super(entityInformation, entityManager);
         this.domainClass = entityInformation.getJavaType();
