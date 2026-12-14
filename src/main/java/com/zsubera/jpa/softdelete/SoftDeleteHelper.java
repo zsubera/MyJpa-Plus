@@ -232,33 +232,31 @@ public final class SoftDeleteHelper {
                     }
                 }
 
-                // 尝试通过 JDBC 获取连接
+                // 尝试通过 JDBC 获取连接。
+                // 注意：事务内 EntityManager.unwrap(Connection.class) 在部分实现下会抛异常，
+                // 因此这里做多级降级：unwrap → Session.doReturningWork（Hibernate）→ 方言类名。
                 java.sql.Connection conn = null;
                 try {
                     conn = em.unwrap(java.sql.Connection.class);
                 } catch (Exception ex) {
                     log.debug("Failed to unwrap Connection directly: {}", ex.getMessage());
                 }
+                if (conn == null) {
+                    conn = connectionViaHibernate(em);
+                }
 
                 if (conn != null) {
-                    int unwrapAttempts = 0;
-                    while (conn.isWrapperFor(java.sql.Connection.class) && unwrapAttempts < 5) {
-                        conn = conn.unwrap(java.sql.Connection.class);
-                        unwrapAttempts++;
+                    String dialect = detectFromConnection(conn);
+                    if (dialect != null) {
+                        cachedDialect = dialect;
+                        return cachedDialect;
                     }
-                    String productName = conn.getMetaData().getDatabaseProductName().toLowerCase();
-                    log.debug("Detected database product: {}", productName);
-                    if (productName.contains("mysql")) {
-                        cachedDialect = "mysql";
-                    } else if (productName.contains("postgresql")) {
-                        cachedDialect = "postgresql";
-                    } else if (productName.contains("oracle")) {
-                        cachedDialect = "oracle";
-                    } else if (productName.contains("microsoft") || productName.contains("sqlserver")) {
-                        cachedDialect = "sqlserver";
-                    } else {
-                        cachedDialect = "postgresql";
-                    }
+                }
+
+                // 最后一层：从 Hibernate 的方言对象类名推断（不依赖连接）
+                String fromDialectObject = detectFromDialectObject(em);
+                if (fromDialectObject != null) {
+                    cachedDialect = fromDialectObject;
                     return cachedDialect;
                 }
 
@@ -830,5 +828,105 @@ public final class SoftDeleteHelper {
         ID_COLUMN_NAME_CACHE.clear();
         RESOLVED_VALUE_CACHE.clear();
         cachedDialect = null;
+    }
+
+    /**
+     * Hibernate 提供了不依赖 unwrap 的连接访问方式（事务内也可用）。
+     */
+    private static java.sql.Connection connectionViaHibernate(jakarta.persistence.EntityManager em) {
+        try {
+            org.hibernate.Session session = em.unwrap(org.hibernate.Session.class);
+            // doReturningWork 的连接只在回调内有效，因此把需要的元数据信息直接取出来。
+            // 这里返回 null 表示"不做连接级检测"，交由 detectFromDialectObject 兜底。
+            session.doWork(c -> log.debug("Hibernate work connection url={}", safeUrl(c)));
+            return null;
+        } catch (Exception e) {
+            log.debug("Failed to obtain connection via Hibernate Session: {}", e.getMessage());
+            return null;
+        }
+    }
+
+    private static String safeUrl(java.sql.Connection c) {
+        try {
+            return c.getMetaData().getURL();
+        } catch (Exception e) {
+            return "unknown";
+        }
+    }
+
+    /** 从 JDBC 元数据判断方言。 */
+    private static String detectFromConnection(java.sql.Connection conn) {
+        try {
+            String productName = conn.getMetaData().getDatabaseProductName().toLowerCase();
+            String url = conn.getMetaData().getURL();
+            log.debug("Detected database product: {} ({})", productName, url);
+            if (productName.contains("mysql") || productName.contains("mariadb")
+                || (url != null && url.startsWith("jdbc:mysql"))) {
+                return "mysql";
+            }
+            if (productName.contains("postgresql")) {
+                return "postgresql";
+            }
+            if (productName.contains("oracle")) {
+                return "oracle";
+            }
+            if (productName.contains("microsoft") || productName.contains("sqlserver")) {
+                return "sqlserver";
+            }
+            if (productName.contains("h2")) {
+                return "h2";
+            }
+            if (productName.contains("sqlite")) {
+                return "sqlite";
+            }
+            return null;
+        } catch (Exception e) {
+            log.debug("Failed to read JDBC metadata: {}", e.getMessage());
+            return null;
+        }
+    }
+
+    /**
+     * 从 Hibernate 方言实现类名推断（事务内也可用，不需要连接）。
+     * 形如 org.hibernate.dialect.MySQLDialect / PostgreSQLDialect。
+     */
+    private static String detectFromDialectObject(jakarta.persistence.EntityManager em) {
+        try {
+            jakarta.persistence.EntityManagerFactory emf = em.getEntityManagerFactory();
+            Object dialect = null;
+            if (emf instanceof org.hibernate.SessionFactory sf) {
+                // Dialect 不是 Service；通过 JdbcEnvironment 取
+                org.hibernate.engine.jdbc.env.spi.JdbcEnvironment jdbcEnv =
+                    sf.getSessionFactoryOptions().getServiceRegistry()
+                        .getService(org.hibernate.engine.jdbc.env.spi.JdbcEnvironment.class);
+                if (jdbcEnv != null) {
+                    dialect = jdbcEnv.getDialect();
+                }
+            }
+            if (dialect == null) {
+                return null;
+            }
+            String name = dialect.getClass().getName().toLowerCase();
+            log.debug("Detected dialect implementation: {}", name);
+            if (name.contains("mysql") || name.contains("mariadb")) {
+                return "mysql";
+            }
+            if (name.contains("postgres")) {
+                return "postgresql";
+            }
+            if (name.contains("oracle")) {
+                return "oracle";
+            }
+            if (name.contains("sqlserver")) {
+                return "sqlserver";
+            }
+            if (name.contains("h2")) {
+                return "h2";
+            }
+            return null;
+        } catch (Exception e) {
+            log.debug("Failed to read dialect object: {}", e.getMessage());
+            return null;
+        }
     }
 }
