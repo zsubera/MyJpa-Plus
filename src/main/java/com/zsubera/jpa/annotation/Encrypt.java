@@ -15,7 +15,16 @@ import java.lang.annotation.Target;
  * 派生。
  *
  * <p>
+ * <b>重要：{@code @Encrypt} 只是标记注解，不会自动启用转换器。</b>
+ * 必须同时标注 <code>@Convert(converter = EncryptConverter.class)</code>，
+ * 否则字段仍按<b>明文</b>入库（不会报错）。框架的启动校验
+ * （{@code EncryptionStartupValidator}）会检测这种漏配并阻止启动，
+ * 可用 {@code myjpa-plus.encrypt.fail-on-wiring-error=false} 降级为 ERROR 日志。
+ *
+ * <p>
  * 存储格式为 {@code version:base64(iv + ciphertext)}，支持多版本密钥轮换。
+ * 密文长度约为 {@code 3 + 4 * ceil((明文UTF-8字节数 + 28) / 3)} 字符，
+ * 数据库列宽不得小于 {@link com.zsubera.jpa.converter.EncryptConverter#MIN_CIPHERTEXT_LENGTH}（43）。
  *
  * <p>
  * 使用示例：
@@ -28,9 +37,12 @@ import java.lang.annotation.Target;
  *     private Long id;
  *
  *     @Encrypt
+ *     @Convert(converter = EncryptConverter.class)   // 必须显式声明
  *     private String idCard;
  *
  *     @Encrypt
+ *     @Convert(converter = EncryptConverter.class)
+ *     @Column(length = 128)                            // 列宽要能放下密文
  *     private String phone;
  * }
  * }</pre>

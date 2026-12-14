@@ -50,9 +50,24 @@ import org.slf4j.LoggerFactory;
  *     private Long id;
  *
  *     @Encrypt
+ *     @Convert(converter = EncryptConverter.class)   // 必须显式声明，@Encrypt 本身不启用转换器
+ *     @Column(length = 128)                            // 列宽要能放下密文，见下
  *     private String phone;
  * }
  * }</pre>
+ *
+ * <p><b>注意</b>：{@link com.zsubera.jpa.annotation.Encrypt @Encrypt} 只是标记注解，JPA 不会因此自动启用转换器，
+ * 必须同时标注 {@code @Convert(converter = EncryptConverter.class)}，否则字段按明文入库。
+ * 框架启动校验会检测这种漏配（可用 {@code myjpa-plus.encrypt.fail-on-wiring-error=false} 降级为告警）。</p>
+ *
+ * <h3>空值与列宽</h3>
+ * <ul>
+ *   <li>{@code null} → {@code null}，不加密</li>
+ *   <li>空串 {@code ""} → 加密为约 43 字符密文（读回仍是 {@code ""}）；读取历史明文空串时原样返回
+ *       {@code ""}，不再按密文解码抛 "encrypted data too short (0 bytes)"</li>
+ *   <li>密文长度 ≈ {@code 3 + 4 * ceil((明文字节数 + 28) / 3)}（见 {@link #requiredColumnLength(int)}）；
+ *       列宽不得小于 {@link #MIN_CIPHERTEXT_LENGTH}（43）</li>
+ * </ul>
  *
  * @see com.zsubera.jpa.annotation.Encrypt
  * @see EncryptionKeyManager
@@ -71,6 +86,16 @@ public class EncryptConverter implements AttributeConverter<String, String> {
 
     /** 加密数据版本前缀匹配模式。 */
     private static final java.util.regex.Pattern VERSION_PATTERN = java.util.regex.Pattern.compile("v\\d+");
+
+    /**
+     * 空明文加密后的最小密文长度：{@code "v1:" + Base64(12 字节 IV + 16 字节 GCM Tag)} = 43 字符。
+     * 加密字段的数据库列宽不得小于此值，否则即使空值写入也会 Data too long。
+     */
+    public static final int MIN_CIPHERTEXT_LENGTH =
+        3 + 4 * ((GCM_IV_LENGTH + GCM_TAG_LENGTH / 8 + 2) / 3);
+
+    /** verifyEncryptionReady() 的往返探针明文（不落库、不写日志）。 */
+    private static final String PROBE_PLAINTEXT = "myjpa-encrypt-probe";
 
     /** 密钥预热线程池。volatile 保证 DCL 可见性。 */
     private static volatile java.util.concurrent.ExecutorService warmUpExecutor;
@@ -218,6 +243,8 @@ public class EncryptConverter implements AttributeConverter<String, String> {
 
     /**
      * 异步预热密钥缓存。在应用启动后调用此方法可避免首次请求的延迟。
+     *
+     * <p>失败只记 WARN 日志，不抛异常。</p>
      */
     public static void warmUpKeyCache() {
         java.util.concurrent.ExecutorService executor = getOrCreateWarmUpExecutor();
@@ -238,6 +265,9 @@ public class EncryptConverter implements AttributeConverter<String, String> {
 
     /**
      * 同步预热密钥缓存。在应用启动时调用此方法确保密钥已就绪。
+     *
+     * <p><b>注意</b>：本方法内部捕获异常只记 WARN，<b>不能</b>用于启动 fail-fast 校验；
+     * 需要"密钥不可用就启动失败"请使用 {@link #verifyEncryptionReady()}。</p>
      */
     public static void warmUpKeyCacheSync() {
         try {
@@ -257,10 +287,56 @@ public class EncryptConverter implements AttributeConverter<String, String> {
     }
 
     /**
-     * 在启动时验证加密密钥配置。
+     * 在启动时验证加密密钥配置（仅检查：密钥存在且长度合法）。
+     *
+     * <p>只做配置检查，不实际执行加解密；需要确认密钥真的可用（算法初始化、加解密往返一致），
+     * 请使用 {@link #verifyEncryptionReady()}。</p>
      */
     public static void validateKeyConfiguration() {
         EncryptionKeyManager.validateKeyConfiguration();
+    }
+
+    /**
+     * 校验加密链路真正可用（fail-fast 用）。
+     *
+     * <p>两步：① 密钥存在且长度合法（{@link #validateKeyConfiguration()}）；
+     * ② 用密钥加密一段探针明文再解密回来，结果必须与原文一致——能发现"长度够但算法初始化失败"
+     * 等仅靠配置检查发现不了的问题。</p>
+     *
+     * <p><b>与 {@link #warmUpKeyCacheSync()} 的区别</b>：本方法失败会抛
+     * {@link MyJpaPlusException}，不会静默吞掉。框架的启动校验（{@code EncryptionStartupValidator}）
+     * 在用到加密字段时自动调用；自定义启动逻辑也可直接调用。</p>
+     *
+     * @throws MyJpaPlusException 密钥未配置、格式不合法，或加解密往返失败
+     */
+    public static void verifyEncryptionReady() {
+        validateKeyConfiguration();
+        EncryptConverter converter = new EncryptConverter();
+        String cipherText = converter.convertToDatabaseColumn(PROBE_PLAINTEXT);
+        if (cipherText == null || cipherText.isEmpty()) {
+            throw new MyJpaPlusException("Encryption probe returned empty ciphertext");
+        }
+        String plainText = converter.convertToEntityAttribute(cipherText);
+        if (!PROBE_PLAINTEXT.equals(plainText)) {
+            throw new MyJpaPlusException("Encryption round-trip mismatch: decrypted probe does not match original");
+        }
+    }
+
+    /**
+     * 给定明文最大 UTF-8 字节数，返回存放其密文所需的数据库列最小字符数。
+     *
+     * <p>公式：{@code 3 + 4 * ceil((明文UTF-8字节数 + 12 + 16) / 3)}，与
+     * {@link #MIN_CIPHERTEXT_LENGTH} 一致；中文按 3 字节/字估算（utf8mb4 生僻字/emoji 按 4 字节）。</p>
+     *
+     * @param maxPlaintextUtf8Bytes 明文最大 UTF-8 字节数（&ge; 0）
+     * @return 建议的列最小长度（字符数）
+     */
+    public static int requiredColumnLength(int maxPlaintextUtf8Bytes) {
+        if (maxPlaintextUtf8Bytes < 0) {
+            throw new IllegalArgumentException("maxPlaintextUtf8Bytes must be >= 0, got " + maxPlaintextUtf8Bytes);
+        }
+        int cipherBytes = maxPlaintextUtf8Bytes + GCM_IV_LENGTH + GCM_TAG_LENGTH / 8;
+        return 3 + 4 * ((cipherBytes + 2) / 3);
     }
 
     /**
@@ -306,8 +382,10 @@ public class EncryptConverter implements AttributeConverter<String, String> {
      */
     @Override
     public String convertToEntityAttribute(String dbData) {
-        if (dbData == null) {
-            return null;
+        if (dbData == null || dbData.isEmpty()) {
+            // null -> null；空串原样返回：历史库里可能存着明文空串（未加密时代），
+            // 若按密文解码会抛 "encrypted data too short (0 bytes)"，导致应用启动读取实体即崩溃
+            return dbData;
         }
         if (!EncryptionKeyManager.KEY_VALIDATED.get()) {
             validateKeyConfiguration();
