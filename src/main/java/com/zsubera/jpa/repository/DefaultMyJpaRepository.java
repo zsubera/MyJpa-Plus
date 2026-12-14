@@ -990,7 +990,20 @@ public class DefaultMyJpaRepository<T, ID> extends SimpleJpaRepository<T, ID> im
             // dirty-checking, so the in-memory entity retains old field values.
             entityManager.detach(entity);
         }, () -> {
-            entityManager.remove(entity);
+            // 实体可能已游离（例如在无事务上下文中 findById 后传入），
+            // 直接 entityManager.remove() 会抛 "Removing a detached instance"。
+            // 这里先尝试按 id 取回受管实例，取不到再当作游离处理。
+            T managed = entity;
+            if (!entityManager.contains(entity)) {
+                @SuppressWarnings("unchecked")
+                Class<T> type = (Class<T>)domainClass;
+                managed = entityManager.find(type, id);
+            }
+            if (managed == null) {
+                // 库里已不存在：视为幂等删除
+                return;
+            }
+            entityManager.remove(managed);
             com.zsubera.jpa.util.CacheEvictionHelper.evictL2CacheOnly(entityManager, domainClass);
             com.zsubera.jpa.softdelete.SoftDeleteBulkExecutor.publishEvent(domainClass, 1);
         });
