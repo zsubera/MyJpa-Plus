@@ -352,4 +352,221 @@ public final class LambdaUtils {
         }
         return methodName;
     }
+
+    /**
+     * 解析方法引用所属的声明类（即方法引用的接收者类型）。
+     *
+     * <p>用于 GraphPath 的层级校验：把 {@code SysMenu::getName} 拼到"当前层是 SysRole"的
+     * 路径上时能立即报错，而不是等 JPA 构建实体图时才失败。</p>
+     *
+     * @param fn 方法引用
+     * @param <T> 接收者类型
+     * @return 声明类；无法解析时返回 {@code null}
+     */
+    public static <T> Class<?> getDeclaringClass(SFunction<T, ?> fn) {
+        if (fn == null) {
+            return null;
+        }
+        SerializedLambda lambda = extractSerializedLambda(fn);
+        if (lambda == null) {
+            return null;
+        }
+        return classForImplClass(lambda.getImplClass());
+    }
+
+    /**
+     * 解析方法引用的返回值类型；若返回值是 {@code Collection}/{@code Set}/{@code List}/{@code Map}，
+     * 自动展开为元素类型（Map 取 value 类型）。
+     *
+     * <p>依据 {@link SerializedLambda#getInstantiatedMethodType()} 中的泛型签名，因此
+     * {@code SysRole::getRoleMenus}（返回 {@code Set<SysRoleMenu>}）会得到
+     * {@code SysRoleMenu} 而不是 {@code Set}。</p>
+     *
+     * @param fn 方法引用
+     * @param <T> 接收者类型
+     * @return 元素的 Class；无法解析时原样返回 {@code Object.class} 或 null
+     */
+    public static <T> Class<?> getReturnElementType(SFunction<T, ?> fn) {
+        if (fn == null) {
+            return null;
+        }
+        SerializedLambda lambda = extractSerializedLambda(fn);
+        if (lambda == null) {
+            return null;
+        }
+        // 首选：反射读实现类的真实方法返回值（保留泛型，如 Set<SysRoleMenu>）
+        Class<?> fromMethod = returnElementTypeFromMethod(lambda);
+        if (fromMethod != null) {
+            return fromMethod;
+        }
+        // 兜底：解析实例化签名（注意 getInstantiatedMethodType 通常已擦除泛型）
+        return returnElementTypeFromSignature(lambda.getInstantiatedMethodType());
+    }
+
+    /**
+     * 通过 {@code implClass} + {@code implMethodName} 反射拿到带泛型的返回值类型。
+     *
+     * <p>不能依赖 {@link SerializedLambda#getInstantiatedMethodType()}：对
+     * {@code Serializable} 函数式接口，该方法返回的签名经常是擦除后的
+     * {@code (LParentEntity;)Ljava/util/Set;}，拿不到 {@code <TestEntity>}。</p>
+     */
+    private static Class<?> returnElementTypeFromMethod(SerializedLambda lambda) {
+        Class<?> owner = classForImplClass(lambda.getImplClass());
+        if (owner == null) {
+            return null;
+        }
+        String methodName = lambda.getImplMethodName();
+        for (Class<?> current = owner; current != null && current != Object.class; current = current.getSuperclass()) {
+            for (java.lang.reflect.Method method : current.getDeclaredMethods()) {
+                if (!method.getName().equals(methodName) || method.getParameterCount() != 0) {
+                    continue;
+                }
+                java.lang.reflect.Type generic = method.getGenericReturnType();
+                if (generic instanceof java.lang.reflect.ParameterizedType pt
+                    && isContainer(method.getReturnType())) {
+                    java.lang.reflect.Type[] args = pt.getActualTypeArguments();
+                    java.lang.reflect.Type arg = isMapType(method.getReturnType()) && args.length == 2
+                        ? args[1] : args[0];
+                    if (arg instanceof Class<?> c) {
+                        return c;
+                    }
+                    if (arg instanceof java.lang.reflect.ParameterizedType nested) {
+                        return (Class<?>) nested.getRawType();
+                    }
+                }
+                return method.getReturnType();
+            }
+        }
+        return null;
+    }
+
+    private static boolean isMapType(Class<?> type) {
+        return type != null && java.util.Map.class.isAssignableFrom(type);
+    }
+
+    /** 兜底：从 JVM 签名里取元素类型。 */
+    private static Class<?> returnElementTypeFromSignature(String signature) {
+        int close = signature == null ? -1 : signature.lastIndexOf(')');
+        if (close < 0 || close + 1 >= signature.length()) {
+            return null;
+        }
+        String returnSig = signature.substring(close + 1);
+        Class<?> raw = classFromTypeSignature(stripGenerics(returnSig));
+        Class<?> element = firstGenericArgClass(returnSig);
+        if (isContainer(raw) && element != null) {
+            return element;
+        }
+        return raw;
+    }
+
+    private static boolean isContainer(Class<?> type) {
+        return type != null && (java.util.Collection.class.isAssignableFrom(type)
+            || java.util.Map.class.isAssignableFrom(type));
+    }
+
+    /** 去掉签名中的泛型部分："Ljava/util/Set<LX;>;" → "Ljava/util/Set;" */
+    private static String stripGenerics(String signature) {
+        StringBuilder sb = new StringBuilder(signature.length());
+        int depth = 0;
+        for (int i = 0; i < signature.length(); i++) {
+            char c = signature.charAt(i);
+            if (c == '<') {
+                depth++;
+            } else if (c == '>') {
+                depth--;
+            } else if (depth == 0) {
+                sb.append(c);
+            }
+        }
+        return sb.toString();
+    }
+
+    /** 取第一个泛型实参的类型："Ljava/util/Set<LSysRoleMenu;>;" → SysRoleMenu */
+    private static Class<?> firstGenericArgClass(String signature) {
+        int lt = signature.indexOf('<');
+        int gt = signature.lastIndexOf('>');
+        if (lt < 0 || gt <= lt) {
+            return null;
+        }
+        String arg = signature.substring(lt + 1, gt);
+        // Map<K,V> 取 value
+        int semi = arg.indexOf(';');
+        if (semi >= 0 && semi + 1 < arg.length() && arg.charAt(semi + 1) != '>') {
+            arg = arg.substring(semi + 1);
+        }
+        return classFromTypeSignature(stripGenerics(arg));
+    }
+
+    /** 把 JVM 类型签名转成 Class："Ljava/util/Set;" → Set.class */
+    private static Class<?> classFromTypeSignature(String sig) {
+        if (sig == null || sig.isEmpty()) {
+            return null;
+        }
+        String name = sig.trim();
+        if (name.startsWith("L") && name.endsWith(";")) {
+            name = name.substring(1, name.length() - 1);
+        }
+        switch (name) {
+            case "I":
+                return int.class;
+            case "J":
+                return long.class;
+            case "Z":
+                return boolean.class;
+            case "D":
+                return double.class;
+            case "F":
+                return float.class;
+            case "B":
+                return byte.class;
+            case "S":
+                return short.class;
+            case "C":
+                return char.class;
+            case "V":
+                return void.class;
+            default:
+                break;
+        }
+        Class<?> primitiveArray = primitiveArray(name);
+        if (primitiveArray != null) {
+            return primitiveArray;
+        }
+        return classForImplClass(name.replace('/', '.'));
+    }
+
+    private static Class<?> primitiveArray(String descriptor) {
+        return switch (descriptor) {
+            case "[I" -> int[].class;
+            case "[J" -> long[].class;
+            case "[Z" -> boolean[].class;
+            case "[D" -> double[].class;
+            case "[F" -> float[].class;
+            case "[B" -> byte[].class;
+            case "[S" -> short[].class;
+            case "[C" -> char[].class;
+            default -> null;
+        };
+    }
+
+    /** 尝试加载类，优先使用实体所在类加载器；失败返回 null。 */
+    private static Class<?> classForImplClass(String className) {
+        if (className == null || className.isEmpty()) {
+            return null;
+        }
+        String binaryName = className.replace('/', '.');
+        ClassLoader[] loaders = {Thread.currentThread().getContextClassLoader(),
+            LambdaUtils.class.getClassLoader()};
+        for (ClassLoader loader : loaders) {
+            if (loader == null) {
+                continue;
+            }
+            try {
+                return Class.forName(binaryName, false, loader);
+            } catch (ClassNotFoundException ignored) {
+                // 继续尝试下一个类加载器
+            }
+        }
+        return null;
+    }
 }

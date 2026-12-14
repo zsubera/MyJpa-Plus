@@ -1,5 +1,6 @@
 package com.zsubera.jpa.spec;
 
+import com.zsubera.jpa.graph.GraphPath;
 import static com.zsubera.jpa.spec.ConditionalMethods.requireField;
 import static com.zsubera.jpa.spec.ConditionalMethods.requireNonEmpty;
 import static com.zsubera.jpa.spec.ConditionalMethods.requireValue;
@@ -430,6 +431,78 @@ public interface ConditionBuilder<E, SELF extends ConditionBuilder<E, SELF>> ext
         requireNonEmpty(values);
         conditions().add(new ConditionNode.SimpleNode(resolveProperty(field), values, ConditionNode.Op.NOT_IN));
         return self();
+    }
+
+    /**
+     * 用类型安全的 {@link GraphPath} 添加等值条件（自动按路径 JOIN）。
+     *
+     * <pre>{@code
+     * GraphPath<SysRole, SysMenu> menuPath = GraphPath.of(SysRole.class)
+     *         .then(SysRole::getRoleMenus)
+     *         .then(SysRoleMenu::getMenu);
+     * s.where(menuPath, "仪表盘");   // 等价于 join(roleMenus).join(roleMenus.menu).eq(name, "仪表盘")
+     * }</pre>
+     *
+     * @param path  从当前实体出发的路径（最后一段作为条件字段）
+     * @param value 等值比较的值
+     * @return 当前构建器以支持链式调用
+     */
+    default SELF where(GraphPath<E, ?> path, @org.springframework.lang.Nullable Object value) {
+        if (path == null || path.isEmpty()) {
+            throw new IllegalArgumentException("path must contain at least one segment");
+        }
+        applyPath(path, ConditionNode.Op.EQ, value);
+        return self();
+    }
+
+    /**
+     * 用 {@link GraphPath} 添加 LIKE 条件（自动按路径 JOIN）。
+     *
+     * @param path  从当前实体出发的路径
+     * @param value 模糊匹配值（不自动加 %，与 {@link #like} 一致）
+     * @return 当前构建器以支持链式调用
+     */
+    default SELF whereLike(GraphPath<E, ?> path, String value) {
+        if (path == null || path.isEmpty()) {
+            throw new IllegalArgumentException("path must contain at least one segment");
+        }
+        applyPath(path, ConditionNode.Op.LIKE, value);
+        return self();
+    }
+
+    /** 把路径拆成"前 N-1 段 JOIN + 最后一段作为字段"的形式。 */
+    private void applyPath(GraphPath<E, ?> path, ConditionNode.Op op, Object value) {
+        java.util.List<String> segments = path.segments();
+        int last = segments.size() - 1;
+        for (int i = 0; i < last; i++) {
+            joinPath(segments.get(i));
+        }
+        String leafField = segments.get(last);
+        addPathLeaf(leafField, op, value);
+    }
+
+    /**
+     * 把叶子条件挂到当前（最深一层）路径 JOIN 内部。
+     *
+     * <p>只应由 {@code QuerySpec} 实现，其他构建器抛不支持。</p>
+     *
+     * @param field 叶子属性名
+     * @param op    比较操作
+     * @param value 比较值
+     */
+    default void addPathLeaf(String field, ConditionNode.Op op, Object value) {
+        throw new UnsupportedOperationException("addPathLeaf is only supported by QuerySpec");
+    }
+
+    /**
+     * 按属性名在当前上下文追加 JOIN。
+     *
+     * <p>由 {@code QuerySpec} 实现（它持有 root/join 缓存），其他构建器可抛不支持。</p>
+     *
+     * @param attributeName 关联属性名
+     */
+    default void joinPath(String attributeName) {
+        throw new UnsupportedOperationException("joinPath is only supported by QuerySpec");
     }
 
     /**

@@ -149,6 +149,8 @@ public class QuerySpec<T> implements Specification<T>, ConditionBuilder<T, Query
     }
 
     private final List<ConditionNode> conditions = new ArrayList<>();
+    /** where(GraphPath) 钻孔游标：指向最近创建的 JOIN 节点。 */
+    private ConditionNode.JoinNode pathJoinCursor;
     private final Deque<List<ConditionNode>> groupStack = new ArrayDeque<>();
     private boolean distinct = false;
     private final List<String> groupByFields = new ArrayList<>();
@@ -424,6 +426,38 @@ public class QuerySpec<T> implements Specification<T>, ConditionBuilder<T, Query
     @Override
     public List<ConditionNode> conditions() {
         return currentGroup();
+    }
+
+    /**
+     * 按属性名追加一条 INNER JOIN 到当前条件组。
+     *
+     * <p>供 {@link ConditionBuilder#where(GraphPath, Object)} 使用：把 {@link GraphPath}
+     * 的中间段转成真实的 JOIN 节点树，最后一段作为叶子条件挂在最深一层 JOIN 内部。</p>
+     *
+     * <p>实现要点：只保留"最近一次创建的 JOIN"作为下钻目标，与 {@code join(field, consumer)}
+     * 的语义一致；重复调用时在同一层追加新的 JOIN。</p>
+     *
+     * @param attributeName 关联属性名（Java 属性名，非列名）
+     */
+    @Override
+    public void joinPath(String attributeName) {
+        if (attributeName == null || attributeName.isEmpty()) {
+            throw new IllegalArgumentException("attributeName must not be null or empty");
+        }
+        List<ConditionNode> target = pathJoinCursor != null ? pathJoinCursor.innerConditions : conditions();
+        ConditionNode.JoinNode node = new ConditionNode.JoinNode(attributeName, ConditionNode.JoinType.INNER);
+        target.add(node);
+        pathJoinCursor = node;
+    }
+
+    /**
+     * 把 GraphPath 的叶子条件挂到最深一层 JOIN 内，并清理下钻游标。
+     */
+    @Override
+    public void addPathLeaf(String field, ConditionNode.Op op, Object value) {
+        List<ConditionNode> target = pathJoinCursor != null ? pathJoinCursor.innerConditions : conditions();
+        target.add(new ConditionNode.SimpleNode(field, value, op));
+        pathJoinCursor = null;
     }
 
     /**
