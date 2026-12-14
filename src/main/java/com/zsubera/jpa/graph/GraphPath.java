@@ -82,8 +82,8 @@ public final class GraphPath<R, E> {
         // 入参类型校验：防止把别的实体的方法引用拼到错误层级
         Class<?> declaredOwner = LambdaUtils.getDeclaringClass(attribute);
         if (declaredOwner != null && !declaredOwner.isAssignableFrom(currentType)) {
-            throw new IllegalArgumentException("Attribute '" + name + "' is declared on "
-                + declaredOwner.getName() + " but current path node is " + currentType.getName());
+            throw new IllegalArgumentException("Attribute '" + name + "' is declared on " + declaredOwner.getName()
+                + " but current path node is " + currentType.getName());
         }
         Class<?> resolved = LambdaUtils.getReturnElementType(attribute);
         List<String> next = new ArrayList<>(segments);
@@ -119,8 +119,8 @@ public final class GraphPath<R, E> {
         String name = LambdaUtils.getPropertyName(attribute);
         Class<?> declaredOwner = LambdaUtils.getDeclaringClass(attribute);
         if (declaredOwner != null && !declaredOwner.isAssignableFrom(currentType)) {
-            throw new IllegalArgumentException("Attribute '" + name + "' is declared on "
-                + declaredOwner.getName() + " but current path node is " + currentType.getName());
+            throw new IllegalArgumentException("Attribute '" + name + "' is declared on " + declaredOwner.getName()
+                + " but current path node is " + currentType.getName());
         }
         Class<?> resolved = LambdaUtils.getReturnElementType(attribute);
         if (resolved != null && !nextType.isAssignableFrom(resolved) && !resolved.isAssignableFrom(nextType)) {

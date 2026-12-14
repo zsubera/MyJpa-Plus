@@ -896,9 +896,8 @@ public final class SoftDeleteHelper {
             Object dialect = null;
             if (emf instanceof org.hibernate.SessionFactory sf) {
                 // Dialect 不是 Service；通过 JdbcEnvironment 取
-                org.hibernate.engine.jdbc.env.spi.JdbcEnvironment jdbcEnv =
-                    sf.getSessionFactoryOptions().getServiceRegistry()
-                        .getService(org.hibernate.engine.jdbc.env.spi.JdbcEnvironment.class);
+                org.hibernate.engine.jdbc.env.spi.JdbcEnvironment jdbcEnv = sf.getSessionFactoryOptions()
+                    .getServiceRegistry().getService(org.hibernate.engine.jdbc.env.spi.JdbcEnvironment.class);
                 if (jdbcEnv != null) {
                     dialect = jdbcEnv.getDialect();
                 }

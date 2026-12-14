@@ -91,8 +91,7 @@ public class EncryptConverter implements AttributeConverter<String, String> {
      * 空明文加密后的最小密文长度：{@code "v1:" + Base64(12 字节 IV + 16 字节 GCM Tag)} = 43 字符。
      * 加密字段的数据库列宽不得小于此值，否则即使空值写入也会 Data too long。
      */
-    public static final int MIN_CIPHERTEXT_LENGTH =
-        3 + 4 * ((GCM_IV_LENGTH + GCM_TAG_LENGTH / 8 + 2) / 3);
+    public static final int MIN_CIPHERTEXT_LENGTH = 3 + 4 * ((GCM_IV_LENGTH + GCM_TAG_LENGTH / 8 + 2) / 3);
 
     /** verifyEncryptionReady() 的往返探针明文（不落库、不写日志）。 */
     private static final String PROBE_PLAINTEXT = "myjpa-encrypt-probe";

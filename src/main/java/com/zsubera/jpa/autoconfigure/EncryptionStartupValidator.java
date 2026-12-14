@@ -39,8 +39,8 @@ import java.util.List;
  *
  * <p>由 {@link MyJpaPlusAutoConfiguration} 通过 {@code @Import} 注册。</p>
  */
-@ConditionalOnProperty(prefix = "myjpa-plus.encrypt", name = "validate-on-startup",
-    havingValue = "true", matchIfMissing = true)
+@ConditionalOnProperty(prefix = "myjpa-plus.encrypt", name = "validate-on-startup", havingValue = "true",
+    matchIfMissing = true)
 public class EncryptionStartupValidator implements InitializingBean {
 
     private static final Logger log = LoggerFactory.getLogger(EncryptionStartupValidator.class);
@@ -50,7 +50,7 @@ public class EncryptionStartupValidator implements InitializingBean {
     private final ObjectProvider<EntityManagerFactory> entityManagerFactoryProvider;
 
     public EncryptionStartupValidator(MyJpaPlusProperties properties,
-                                      ObjectProvider<EntityManagerFactory> entityManagerFactoryProvider) {
+        ObjectProvider<EntityManagerFactory> entityManagerFactoryProvider) {
         this.properties = properties;
         this.entityManagerFactoryProvider = entityManagerFactoryProvider;
     }
@@ -70,8 +70,8 @@ public class EncryptionStartupValidator implements InitializingBean {
             return;
         }
 
-        MyJpaPlusProperties.Encrypt encryptProps = properties.getEncrypt() != null
-            ? properties.getEncrypt() : new MyJpaPlusProperties.Encrypt();
+        MyJpaPlusProperties.Encrypt encryptProps =
+            properties.getEncrypt() != null ? properties.getEncrypt() : new MyJpaPlusProperties.Encrypt();
 
         if (!scan.wiringProblems.isEmpty()) {
             String msg = wiringErrorMessage(scan.wiringProblems);
@@ -84,10 +84,9 @@ public class EncryptionStartupValidator implements InitializingBean {
         try {
             EncryptConverter.verifyEncryptionReady();
         } catch (MyJpaPlusException e) {
-            throw new IllegalStateException(
-                "[MyJpa-Plus] Encryption startup validation failed: " + e.getMessage()
-                    + " (configure MYJPA_ENCRYPT_KEY or -Dmyjpa.encrypt.key; "
-                    + "to skip validation set myjpa-plus.encrypt.validate-on-startup=false)", e);
+            throw new IllegalStateException("[MyJpa-Plus] Encryption startup validation failed: " + e.getMessage()
+                + " (configure MYJPA_ENCRYPT_KEY or -Dmyjpa.encrypt.key; "
+                + "to skip validation set myjpa-plus.encrypt.validate-on-startup=false)", e);
         }
 
         log.info("[MyJpa-Plus] Encryption startup validation passed: key ready, encrypt/decrypt round-trip OK");
@@ -142,7 +141,7 @@ public class EncryptionStartupValidator implements InitializingBean {
             return;
         }
         for (Class<?> current = javaType; current != null && current != Object.class;
-             current = current.getSuperclass()) {
+            current = current.getSuperclass()) {
             for (Field field : current.getDeclaredFields()) {
                 if (field.isSynthetic() || Modifier.isStatic(field.getModifiers())) {
                     continue;
@@ -168,8 +167,7 @@ public class EncryptionStartupValidator implements InitializingBean {
 
     private static String wiringErrorMessage(List<String> fields) {
         return "[MyJpa-Plus] @Encrypt field(s) missing @Convert(converter = EncryptConverter.class): "
-            + String.join(", ", fields)
-            + " — these fields would be persisted as PLAINTEXT. "
+            + String.join(", ", fields) + " — these fields would be persisted as PLAINTEXT. "
             + "Add @Convert(converter = EncryptConverter.class) to each field, "
             + "or set myjpa-plus.encrypt.fail-on-wiring-error=false to only log an error.";
     }

@@ -42,8 +42,7 @@ class GraphPathTest {
 
     @Test
     void thenResolvesNextTypeFromReturnType() {
-        GraphPath<TestEntity, ?> path = GraphPath.of(TestEntity.class)
-            .then(TestEntity::getParent);
+        GraphPath<TestEntity, ?> path = GraphPath.of(TestEntity.class).then(TestEntity::getParent);
         assertEquals(List.of("parent"), path.segments());
         assertEquals("parent", path.attributePath());
         // 关键：下一层类型自动变成 ParentEntity，后续 then 会被编译器按 ParentEntity 校验
@@ -53,17 +52,16 @@ class GraphPathTest {
     @Test
     void thenResolvesCollectionElementType() {
         // ParentEntity::getChildren 返回 Set<TestEntity>，运行时类型应展开为 TestEntity
-        GraphPath<ParentEntity, TestEntity> path = GraphPath.of(ParentEntity.class)
-            .then(ParentEntity::getChildren, TestEntity.class);
+        GraphPath<ParentEntity, TestEntity> path =
+            GraphPath.of(ParentEntity.class).then(ParentEntity::getChildren, TestEntity.class);
         assertEquals(TestEntity.class, path.currentType());
         assertEquals("children", path.attributePath());
     }
 
     @Test
     void chainedThenBuildsNestedPath() {
-        GraphPath<TestEntity, String> path = GraphPath.of(TestEntity.class)
-            .<ParentEntity>then(TestEntity::getParent)
-            .then(ParentEntity::getCategory);
+        GraphPath<TestEntity, String> path =
+            GraphPath.of(TestEntity.class).<ParentEntity>then(TestEntity::getParent).then(ParentEntity::getCategory);
         assertEquals("parent.category", path.attributePath());
         assertEquals(String.class, path.currentType());
     }
@@ -76,11 +74,10 @@ class GraphPathTest {
 
     @Test
     void thenRejectsAttributeFromWrongEntity() {
-        GraphPath<TestEntity, ParentEntity> path = GraphPath.of(TestEntity.class)
-            .then(TestEntity::getParent);
+        GraphPath<TestEntity, ParentEntity> path = GraphPath.of(TestEntity.class).then(TestEntity::getParent);
         // 强行把 TestEntity 的方法引用塞进 ParentEntity 层（绕过编译期检查），运行时应被拒绝
         @SuppressWarnings({"unchecked", "rawtypes"})
-        SFunction<ParentEntity, Object> wrong = (SFunction) (SFunction<TestEntity, Object>) TestEntity::getName;
+        SFunction<ParentEntity, Object> wrong = (SFunction)(SFunction<TestEntity, Object>)TestEntity::getName;
         assertThrows(IllegalArgumentException.class, () -> path.then(wrong));
     }
 
@@ -97,8 +94,7 @@ class GraphPathTest {
 
     @Test
     void entityGraphHelperAcceptsPath() {
-        GraphPath<TestEntity, ParentEntity> path = GraphPath.of(TestEntity.class)
-            .then(TestEntity::getParent);
+        GraphPath<TestEntity, ParentEntity> path = GraphPath.of(TestEntity.class).then(TestEntity::getParent);
         EntityGraphHelper<TestEntity> helper = EntityGraphHelper.forEntity(TestEntity.class).add(path);
         assertNotNull(helper.toHints(em));
     }
@@ -121,9 +117,8 @@ class GraphPathTest {
 
     @Test
     void toStringIsReadable() {
-        GraphPath<TestEntity, String> path = GraphPath.of(TestEntity.class)
-            .<ParentEntity>then(TestEntity::getParent)
-            .then(ParentEntity::getCategory);
+        GraphPath<TestEntity, String> path =
+            GraphPath.of(TestEntity.class).<ParentEntity>then(TestEntity::getParent).then(ParentEntity::getCategory);
         assertEquals("TestEntity#parent.category", path.toString());
     }
 }

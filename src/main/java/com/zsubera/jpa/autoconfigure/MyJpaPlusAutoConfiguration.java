@@ -76,8 +76,8 @@ import java.util.Optional;
 @EnableConfigurationProperties(MyJpaPlusProperties.class)
 @Import({SoftDeleteFilterBean.class, MyJpaPlusAutoConfiguration.ModuleCompatibilityChecker.class,
     MyJpaPlusAutoConfiguration.MyJpaPlusConfigInitializer.class, MyJpaPlusAutoConfiguration.JpaAuditingConfig.class,
-    MyJpaPlusAutoConfiguration.SlowQueryListenerRegistrar.class,
-    EntityColumnConsistencyChecker.class, EncryptionStartupValidator.class})
+    MyJpaPlusAutoConfiguration.SlowQueryListenerRegistrar.class, EntityColumnConsistencyChecker.class,
+    EncryptionStartupValidator.class})
 public class MyJpaPlusAutoConfiguration {
 
     private static final Logger log = LoggerFactory.getLogger(MyJpaPlusAutoConfiguration.class);

@@ -3,7 +3,6 @@ package com.zsubera.jpa.util;
 import com.zsubera.jpa.spec.QuerySpec;
 import com.zsubera.jpa.graph.GraphPath;
 import com.zsubera.jpa.spec.SFunction;
-import com.zsubera.jpa.util.LambdaUtils;
 import jakarta.persistence.AttributeNode;
 import jakarta.persistence.EntityGraph;
 import jakarta.persistence.EntityManager;
@@ -157,7 +156,6 @@ public final class EntityGraphHelper<T> {
         return this;
     }
 
-
     /**
      * 移除指定的属性路径。
      *
@@ -259,7 +257,6 @@ public final class EntityGraphHelper<T> {
         return this;
     }
 
-
     /**
      * 向实体图添加嵌套属性：父关联用 Lambda 指定，子属性用属性名。
      *
@@ -287,8 +284,8 @@ public final class EntityGraphHelper<T> {
         String parentPath = LambdaUtils.getPropertyName(parent);
         Class<?> declared = resolveAssociationTarget(entityClass, parentPath);
         if (declared == null) {
-            throw new IllegalArgumentException("Attribute '" + parentPath + "' is not an association on "
-                + entityClass.getSimpleName());
+            throw new IllegalArgumentException(
+                "Attribute '" + parentPath + "' is not an association on " + entityClass.getSimpleName());
         }
         add(parentPath + "." + attrPath);
         return this;
@@ -356,8 +353,8 @@ public final class EntityGraphHelper<T> {
             throw new IllegalArgumentException("path must contain at least one segment");
         }
         if (!path.rootType().equals(entityClass)) {
-            throw new IllegalArgumentException("path root " + path.rootType().getName()
-                + " does not match entity " + entityClass.getName());
+            throw new IllegalArgumentException(
+                "path root " + path.rootType().getName() + " does not match entity " + entityClass.getName());
         }
         add(path.attributePath());
         return this;
@@ -394,9 +391,8 @@ public final class EntityGraphHelper<T> {
                     || field.isAnnotationPresent(jakarta.persistence.OneToOne.class)
                     || field.isAnnotationPresent(jakarta.persistence.ManyToMany.class);
                 if (!association) {
-                    throw new IllegalArgumentException(
-                        "Attribute '" + name + "' of " + entityClass.getSimpleName()
-                            + " is not an association (@OneToMany/@ManyToOne/@OneToOne/@ManyToMany)");
+                    throw new IllegalArgumentException("Attribute '" + name + "' of " + entityClass.getSimpleName()
+                        + " is not an association (@OneToMany/@ManyToOne/@OneToOne/@ManyToMany)");
                 }
             } catch (NoSuchFieldException e) {
                 throw new IllegalArgumentException(

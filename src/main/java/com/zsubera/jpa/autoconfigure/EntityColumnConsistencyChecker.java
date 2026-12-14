@@ -41,8 +41,8 @@ import java.util.Locale;
  * <p>由 {@link MyJpaPlusAutoConfiguration} 通过 {@code @Import} 注册；
  * 关闭方式：{@code myjpa-plus.schema-validation.enabled=false}。</p>
  */
-@ConditionalOnProperty(prefix = "myjpa-plus", name = "schema-validation.enabled",
-    havingValue = "true", matchIfMissing = true)
+@ConditionalOnProperty(prefix = "myjpa-plus", name = "schema-validation.enabled", havingValue = "true",
+    matchIfMissing = true)
 public class EntityColumnConsistencyChecker implements SmartLifecycle {
 
     private static final Logger log = LoggerFactory.getLogger(EntityColumnConsistencyChecker.class);
@@ -84,8 +84,7 @@ public class EntityColumnConsistencyChecker implements SmartLifecycle {
 
     private List<String> check() {
         List<String> problems = new ArrayList<>();
-        entityManager.unwrap(org.hibernate.Session.class).doWork(connection ->
-            compare(connection, problems));
+        entityManager.unwrap(org.hibernate.Session.class).doWork(connection -> compare(connection, problems));
         return problems;
     }
 
@@ -100,7 +99,8 @@ public class EntityColumnConsistencyChecker implements SmartLifecycle {
             if (columns.isEmpty()) {
                 continue; // 表不存在（如未迁移），跳过
             }
-            for (Class<?> current = javaType; current != null && current != Object.class; current = current.getSuperclass()) {
+            for (Class<?> current = javaType; current != null && current != Object.class;
+                current = current.getSuperclass()) {
                 for (Field field : current.getDeclaredFields()) {
                     if (field.isSynthetic() || java.lang.reflect.Modifier.isStatic(field.getModifiers())) {
                         continue;
@@ -121,8 +121,8 @@ public class EntityColumnConsistencyChecker implements SmartLifecycle {
                     if (info == null) {
                         continue;
                     }
-                    String fieldRef = javaType.getSimpleName() + "." + field.getName()
-                        + " 对应列 " + tableName + "." + columnName;
+                    String fieldRef =
+                        javaType.getSimpleName() + "." + field.getName() + " 对应列 " + tableName + "." + columnName;
                     if (isEncryptedField(field)) {
                         checkEncryptedColumn(fieldRef, info, problems);
                         continue;
@@ -132,12 +132,10 @@ public class EntityColumnConsistencyChecker implements SmartLifecycle {
                     }
                     // 注意：MySQL 里 DEFAULT '' 与"无默认值"在 JDBC 元数据中都可能是空串/null，
                     // 无法区分。因此只要列是 NOT NULL，就按"插入时不应写 NULL"来校验。
-                    boolean hasJavaDefault = field.getType().isPrimitive()
-                        || hasDefaultValue(javaType, field);
+                    boolean hasJavaDefault = field.getType().isPrimitive() || hasDefaultValue(javaType, field);
                     boolean declaredNotNull = col != null && !col.nullable();
                     if (!hasJavaDefault && !declaredNotNull) {
-                        problems.add(fieldRef + " 为 NOT NULL，"
-                            + "但实体字段无默认值且未标 nullable=false；"
+                        problems.add(fieldRef + " 为 NOT NULL，" + "但实体字段无默认值且未标 nullable=false；"
                             + "插入时 Hibernate 会显式写 NULL 导致失败");
                     }
                 }
@@ -167,13 +165,11 @@ public class EntityColumnConsistencyChecker implements SmartLifecycle {
      */
     private void checkEncryptedColumn(String fieldRef, ColumnInfo info, List<String> problems) {
         if (!info.nullable) {
-            problems.add(fieldRef + " 为 NOT NULL，但这是加密字段：未设置值时 Hibernate 会写 NULL，"
-                + "请将列改为可空（NULL）");
+            problems.add(fieldRef + " 为 NOT NULL，但这是加密字段：未设置值时 Hibernate 会写 NULL，" + "请将列改为可空（NULL）");
         }
         int length = info.length;
         if (length > 0 && length < EncryptConverter.MIN_CIPHERTEXT_LENGTH) {
-            problems.add(fieldRef + " 列宽仅 " + length + "，小于密文最小长度 "
-                + EncryptConverter.MIN_CIPHERTEXT_LENGTH
+            problems.add(fieldRef + " 列宽仅 " + length + "，小于密文最小长度 " + EncryptConverter.MIN_CIPHERTEXT_LENGTH
                 + "（空明文密文即为 v1: + base64(12字节IV+16字节Tag)）；写入必然 Data too long，请扩宽列");
         } else if (length > 0 && length < RECOMMENDED_ENCRYPTED_COLUMN_LENGTH) {
             problems.add(fieldRef + " 列宽仅 " + length + "，只能存很短的明文；建议 ≥ 128"
@@ -198,9 +194,8 @@ public class EntityColumnConsistencyChecker implements SmartLifecycle {
     private boolean isAutoPopulated(Field field) {
         for (java.lang.annotation.Annotation ann : field.getAnnotations()) {
             String name = ann.annotationType().getSimpleName();
-            if ("CreationTimestamp".equals(name) || "UpdateTimestamp".equals(name)
-                || "CreatedDate".equals(name) || "LastModifiedDate".equals(name)
-                || "CreatedBy".equals(name) || "LastModifiedBy".equals(name)
+            if ("CreationTimestamp".equals(name) || "UpdateTimestamp".equals(name) || "CreatedDate".equals(name)
+                || "LastModifiedDate".equals(name) || "CreatedBy".equals(name) || "LastModifiedBy".equals(name)
                 || "Generated".equals(name) || "Version".equals(name)) {
                 return true;
             }

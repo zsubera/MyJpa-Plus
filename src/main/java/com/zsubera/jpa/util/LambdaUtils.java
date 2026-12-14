@@ -422,16 +422,15 @@ public final class LambdaUtils {
                     continue;
                 }
                 java.lang.reflect.Type generic = method.getGenericReturnType();
-                if (generic instanceof java.lang.reflect.ParameterizedType pt
-                    && isContainer(method.getReturnType())) {
+                if (generic instanceof java.lang.reflect.ParameterizedType pt && isContainer(method.getReturnType())) {
                     java.lang.reflect.Type[] args = pt.getActualTypeArguments();
-                    java.lang.reflect.Type arg = isMapType(method.getReturnType()) && args.length == 2
-                        ? args[1] : args[0];
+                    java.lang.reflect.Type arg =
+                        isMapType(method.getReturnType()) && args.length == 2 ? args[1] : args[0];
                     if (arg instanceof Class<?> c) {
                         return c;
                     }
                     if (arg instanceof java.lang.reflect.ParameterizedType nested) {
-                        return (Class<?>) nested.getRawType();
+                        return (Class<?>)nested.getRawType();
                     }
                 }
                 return method.getReturnType();
@@ -460,8 +459,8 @@ public final class LambdaUtils {
     }
 
     private static boolean isContainer(Class<?> type) {
-        return type != null && (java.util.Collection.class.isAssignableFrom(type)
-            || java.util.Map.class.isAssignableFrom(type));
+        return type != null
+            && (java.util.Collection.class.isAssignableFrom(type) || java.util.Map.class.isAssignableFrom(type));
     }
 
     /** 去掉签名中的泛型部分："Ljava/util/Set<LX;>;" → "Ljava/util/Set;" */
@@ -555,8 +554,7 @@ public final class LambdaUtils {
             return null;
         }
         String binaryName = className.replace('/', '.');
-        ClassLoader[] loaders = {Thread.currentThread().getContextClassLoader(),
-            LambdaUtils.class.getClassLoader()};
+        ClassLoader[] loaders = {Thread.currentThread().getContextClassLoader(), LambdaUtils.class.getClassLoader()};
         for (ClassLoader loader : loaders) {
             if (loader == null) {
                 continue;

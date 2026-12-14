@@ -40,8 +40,7 @@ class EncryptConverterStartupReadinessTest {
      */
     private static void assumeNoKeyEnv() {
         String env = System.getenv("MYJPA_ENCRYPT_KEY");
-        Assumptions.assumeTrue(env == null || env.isBlank(),
-            "MYJPA_ENCRYPT_KEY 环境变量已设置，无法测试缺密钥路径");
+        Assumptions.assumeTrue(env == null || env.isBlank(), "MYJPA_ENCRYPT_KEY 环境变量已设置，无法测试缺密钥路径");
     }
 
     @Test
@@ -88,7 +87,7 @@ class EncryptConverterStartupReadinessTest {
     void requiredColumnLengthMatchesFormula() {
         // 3 + 4 * ceil((bytes + 28) / 3)
         assertEquals(43, EncryptConverter.requiredColumnLength(0));
-        assertEquals(55, EncryptConverter.requiredColumnLength(11));   // 手机号 11 位
+        assertEquals(55, EncryptConverter.requiredColumnLength(11)); // 手机号 11 位
         assertEquals(67, EncryptConverter.requiredColumnLength(20));
         assertEquals(175, EncryptConverter.requiredColumnLength(100));
         assertTrue(EncryptConverter.requiredColumnLength(11) >= EncryptConverter.MIN_CIPHERTEXT_LENGTH);

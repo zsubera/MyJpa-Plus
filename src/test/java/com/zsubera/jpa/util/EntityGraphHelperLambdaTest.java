@@ -26,8 +26,7 @@ class EntityGraphHelperLambdaTest {
 
     @Test
     void addWithLambdaAddsAttribute() {
-        EntityGraphHelper<TestEntity> helper = EntityGraphHelper.forEntity(TestEntity.class)
-            .add(TestEntity::getParent);
+        EntityGraphHelper<TestEntity> helper = EntityGraphHelper.forEntity(TestEntity.class).add(TestEntity::getParent);
         assertTrue(helper.toHints(em).containsKey("javax.persistence.fetchgraph")
             || helper.toHints(em).containsKey("jakarta.persistence.fetchgraph"));
     }
@@ -35,7 +34,8 @@ class EntityGraphHelperLambdaTest {
     @Test
     void addNullLambdaThrows() {
         EntityGraphHelper<TestEntity> helper = EntityGraphHelper.forEntity(TestEntity.class);
-        assertThrows(IllegalArgumentException.class, () -> helper.add((com.zsubera.jpa.spec.SFunction<TestEntity, ?>)null));
+        assertThrows(IllegalArgumentException.class,
+            () -> helper.add((com.zsubera.jpa.spec.SFunction<TestEntity, ?>)null));
     }
 
     @Test
@@ -80,16 +80,14 @@ class EntityGraphHelperLambdaTest {
 
     @Test
     void nestAfterWorksAfterSingleAdd() {
-        EntityGraphHelper<TestEntity> helper = EntityGraphHelper.forEntity(TestEntity.class)
-            .add(TestEntity::getParent);
+        EntityGraphHelper<TestEntity> helper = EntityGraphHelper.forEntity(TestEntity.class).add(TestEntity::getParent);
         // parent 上有 name 属性
         assertSame(helper, helper.nestAfter("category"));
     }
 
     @Test
     void addAllWithSingleStringAlsoClearsLastPath() {
-        EntityGraphHelper<TestEntity> helper = EntityGraphHelper.forEntity(TestEntity.class)
-            .addAll("parent");
+        EntityGraphHelper<TestEntity> helper = EntityGraphHelper.forEntity(TestEntity.class).addAll("parent");
         assertThrows(IllegalStateException.class, () -> helper.nestAfter("name"));
     }
 

@@ -57,15 +57,14 @@ class ConditionBuilderInIntsTest {
     @Test
     void inIntsWithoutValuesThrows() {
         // Spring 会把参数校验异常包装成 InvalidDataAccessApiUsageException
-        RuntimeException ex = assertThrows(RuntimeException.class,
-            () -> repository.findAll(s -> s.inInts(TestEntity::getStatus)));
+        RuntimeException ex =
+            assertThrows(RuntimeException.class, () -> repository.findAll(s -> s.inInts(TestEntity::getStatus)));
         assertTrue(hasIllegalArgumentCause(ex), "应包含 IllegalArgumentException 原因: " + ex);
     }
 
     @Test
     void inIntsNullFieldThrows() {
-        RuntimeException ex = assertThrows(RuntimeException.class,
-            () -> repository.findAll(s -> s.inInts(null, 1, 2)));
+        RuntimeException ex = assertThrows(RuntimeException.class, () -> repository.findAll(s -> s.inInts(null, 1, 2)));
         assertTrue(hasIllegalArgumentCause(ex), "应包含 IllegalArgumentException 原因: " + ex);
     }
 

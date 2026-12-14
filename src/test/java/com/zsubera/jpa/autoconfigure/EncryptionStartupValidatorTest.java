@@ -106,8 +106,7 @@ class EncryptionStartupValidatorTest {
 
     @Test
     void inheritedEncryptFieldIsScanned() {
-        EncryptionStartupValidator.ScanResult result =
-            EncryptionStartupValidator.scanClasses(List.of(SubEntity.class));
+        EncryptionStartupValidator.ScanResult result = EncryptionStartupValidator.scanClasses(List.of(SubEntity.class));
         assertTrue(result.encryptionUsed());
         assertEquals(List.of("SubEntity.email"), result.wiringProblems());
     }
@@ -130,16 +129,15 @@ class EncryptionStartupValidatorTest {
 
     @Test
     void wiringProblemOnlyLogsWhenFailOnWiringErrorDisabled() {
-        EncryptionStartupValidator validator =
-            new EncryptionStartupValidator(propsWithFailOnWiringError(false), providerOf(emfWith(EncryptOnlyEntity.class)));
+        EncryptionStartupValidator validator = new EncryptionStartupValidator(propsWithFailOnWiringError(false),
+            providerOf(emfWith(EncryptOnlyEntity.class)));
         assertDoesNotThrow(validator::afterPropertiesSet);
     }
 
     /** 缺密钥场景依赖环境里没有 MYJPA_ENCRYPT_KEY（进程内无法清除环境变量）。 */
     private static void assumeNoKeyEnv() {
         String env = System.getenv("MYJPA_ENCRYPT_KEY");
-        Assumptions.assumeTrue(env == null || env.isBlank(),
-            "MYJPA_ENCRYPT_KEY 环境变量已设置，无法测试缺密钥路径");
+        Assumptions.assumeTrue(env == null || env.isBlank(), "MYJPA_ENCRYPT_KEY 环境变量已设置，无法测试缺密钥路径");
     }
 
     @Test
@@ -166,7 +164,8 @@ class EncryptionStartupValidatorTest {
         assumeNoKeyEnv();
         System.clearProperty("myjpa.encrypt.key");
         EncryptConverter.clearCaches();
-        EncryptionStartupValidator validator = new EncryptionStartupValidator(new MyJpaPlusProperties(), providerOf(null));
+        EncryptionStartupValidator validator =
+            new EncryptionStartupValidator(new MyJpaPlusProperties(), providerOf(null));
         assertDoesNotThrow(validator::afterPropertiesSet);
     }
 
@@ -187,13 +186,11 @@ class EncryptionStartupValidatorTest {
         Metamodel metamodel = mock(Metamodel.class);
         when(emf.getMetamodel()).thenReturn(metamodel);
         @SuppressWarnings({"unchecked", "rawtypes"})
-        Set<EntityType<?>> entityTypes = Arrays.stream(entityClasses)
-            .map(c -> {
-                EntityType<?> type = mock(EntityType.class);
-                when(type.getJavaType()).thenReturn((Class) c);
-                return type;
-            })
-            .collect(Collectors.toSet());
+        Set<EntityType<?>> entityTypes = Arrays.stream(entityClasses).map(c -> {
+            EntityType<?> type = mock(EntityType.class);
+            when(type.getJavaType()).thenReturn((Class)c);
+            return type;
+        }).collect(Collectors.toSet());
         when(metamodel.getEntities()).thenReturn(entityTypes);
         when(metamodel.getEmbeddables()).thenReturn(Collections.emptySet());
         return emf;
