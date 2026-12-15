@@ -42,6 +42,9 @@ class DefaultMyJpaRepositoryIntegrationTest {
     @Autowired
     private MyJpaTemplate template;
 
+    @Autowired
+    private jakarta.persistence.EntityManager em;
+
     private Object proxy;
 
     @BeforeEach
@@ -262,6 +265,45 @@ class DefaultMyJpaRepositoryIntegrationTest {
 
         assertTrue(result.isPresent());
         assertEquals("deleted", result.get().getName());
+    }
+
+    // ---- 便捷构造器 (Class, EntityManager) ----
+
+    @Test
+    void convenienceConstructor_works() {
+        DefaultMyJpaRepository<SimpleTestEntity, Long> repo = new DefaultMyJpaRepository<>(SimpleTestEntity.class, em);
+        SimpleTestEntity entity = new SimpleTestEntity();
+        entity.setName("ctor");
+        repo.save(entity);
+        assertNotNull(entity.getId());
+        assertTrue(repo.findById(entity.getId()).isPresent());
+    }
+
+    // ---- delete(entity) 游离实体路径 ----
+
+    @Test
+    void delete_detachedEntity_resolvesManagedInstance() {
+        DefaultMyJpaRepository<SimpleTestEntity, Long> repo = new DefaultMyJpaRepository<>(SimpleTestEntity.class, em);
+        SimpleTestEntity entity = saveSimple("detached");
+        Long id = entity.getId();
+        em.flush();
+        em.clear(); // 使实体游离
+
+        repo.delete(entity);
+
+        assertEquals(0, repo.count());
+        assertFalse(repo.findById(id).isPresent());
+    }
+
+    @Test
+    void delete_detachedRowAlreadyGone_isIdempotent() {
+        DefaultMyJpaRepository<SimpleTestEntity, Long> repo = new DefaultMyJpaRepository<>(SimpleTestEntity.class, em);
+        SimpleTestEntity entity = saveSimple("gone");
+        em.flush();
+        em.clear();
+        em.createNativeQuery("DELETE FROM simple_test_entity").executeUpdate();
+
+        assertDoesNotThrow(() -> repo.delete(entity));
     }
 
     // ---- Helper methods ----
