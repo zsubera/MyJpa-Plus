@@ -200,7 +200,7 @@ public class DeleteSpec<T> extends AbstractBulkOperationSpec<T, DeleteSpec<T>> {
      *
      * <p>
      * 复用 {@link #buildPredicates(Root, CriteriaBuilder)} 构建的 WHERE 条件，
-     * 构建 {@link CriteriaUpdate} 设置软删除字段值，而非物理删除行。
+     * 构建 {@link jakarta.persistence.criteria.CriteriaUpdate} 设置软删除字段值，而非物理删除行。
      *
      * @param em 实体管理器
      * @param fieldName 软删除字段名

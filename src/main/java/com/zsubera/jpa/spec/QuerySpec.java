@@ -431,7 +431,8 @@ public class QuerySpec<T> implements Specification<T>, ConditionBuilder<T, Query
     /**
      * 按属性名追加一条 INNER JOIN 到当前条件组。
      *
-     * <p>供 {@link ConditionBuilder#where(GraphPath, Object)} 使用：把 {@link GraphPath}
+     * <p>供 {@link ConditionBuilder#where(com.zsubera.jpa.graph.GraphPath, Object)} 使用：把
+     * {@link com.zsubera.jpa.graph.GraphPath}
      * 的中间段转成真实的 JOIN 节点树，最后一段作为叶子条件挂在最深一层 JOIN 内部。</p>
      *
      * <p>实现要点：只保留"最近一次创建的 JOIN"作为下钻目标，与 {@code join(field, consumer)}

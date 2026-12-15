@@ -70,7 +70,7 @@ public final class GraphPath<R, E> {
      * 下一层节点类型即 {@code SysRoleMenu}（集合元素类型会被自动展开）。</p>
      *
      * @param attribute 当前实体上的属性方法引用（{@code E::getX}）
-     * @param <N>       下一层类型
+     * @param <X>       下一层类型
      * @return 新路径节点
      * @throws IllegalArgumentException 属性为 null、或路径与根实体不匹配
      */

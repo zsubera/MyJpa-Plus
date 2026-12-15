@@ -507,7 +507,7 @@ public class UpdateSpec<T> extends AbstractBulkOperationSpec<T, UpdateSpec<T>> {
     /**
      * 执行限制更新并返回游标信息，供批量循环使用。
      *
-     * @return 包含 affected 行数和最后处理 ID 的游标结果
+     * <p>包含 affected 行数和最后处理 ID 的游标结果。</p>
      */
     public record BatchCursor(int affected, @Nullable Object lastId) {
     }

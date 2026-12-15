@@ -38,7 +38,7 @@ import org.springframework.data.jpa.domain.Specification;
  * <p>
  * 缓存策略：采用双策略缓存架构：
  * <ul>
- * <li><strong>弱引用缓存</strong>（{@link ConcurrentReferenceHashMap}，WEAK keys）：用于以 {@code Class} 为键的缓存
+ * <li><strong>弱引用缓存</strong>（{@link org.springframework.util.ConcurrentReferenceHashMap}，WEAK keys）：用于以 {@code Class} 为键的缓存
  *   （FIELD_CACHE, NOT_DELETED_SPEC_CACHE, DELETED_SPEC_CACHE, ANNOTATION_CACHE, FIELD_OBJECT_CACHE）。
  *   弱引用允许类加载器在 OSGi/热重载场景中被 GC 回收，防止类加载器泄漏。</li>
  * <li><strong>采样驱逐缓存</strong>（{@link com.zsubera.jpa.util.SampledEvictionCache}）：用于以 {@code String} 为键的缓存

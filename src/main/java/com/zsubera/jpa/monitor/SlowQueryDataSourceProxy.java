@@ -17,7 +17,7 @@ import org.slf4j.LoggerFactory;
  * 超过阈值时记录警告日志。同时支持 Micrometer 指标导出（如果类路径上存在）。
  *
  * <p>
- * <strong>与 {@link SqlSlowQueryInterceptor} 的关系：</strong>
+ * <strong>与 {@code SqlSlowQueryInterceptor} 的关系：</strong>
  * <ul>
  * <li>{@code SqlSlowQueryInterceptor} 实现 Hibernate 的 {@code StatementInspector} 接口，用于 SQL 日志拦截
  * <li>本类提供独立的 JDBC DataSource 代理，不依赖 Hibernate
