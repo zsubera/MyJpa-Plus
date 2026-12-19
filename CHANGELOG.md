@@ -3,6 +3,26 @@
 所有显著变更均记录在本文件中。格式基于 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
 版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [Unreleased]
+
+### 新增
+
+- **未知配置键启动校验 `UnknownPropertyValidator`** —— 由 `MyJpaPlusAutoConfiguration` 通过 `@Import` 注册，启动期扫描 `myjpa-plus.*` 配置键：
+  - 合法键集合 = `MyJpaPlusProperties` 绑定属性（反射展开）+ 直接读系统属性/条件注解的键（`myjpa-plus.dialect`、`myjpa-plus.audit.stack-trace-depth`、`myjpa-plus.merge.unicode-identifiers`、`myjpa-plus.mysql.use-row-alias`、`myjpa-plus.auto-repository-base-class` 等）
+  - 拼错的键 WARN 日志并给出编辑距离最近的拼写建议（支持 camelCase / 下划线 / `MYJPA_PLUS_*` 环境变量写法）；历史别名（`myjpa-plus.lambda-cache-size`、`myjpa-plus.in-clause-max-size`、`myjpa-plus.in-clause-hard-limit` 等）提示「已弃用，请改用 …」而不算未知键
+  - 配置项：`myjpa-plus.config-validation.enabled`（默认 `true`，仅 WARN）、`myjpa-plus.config-validation.fail-on-unknown`（默认 `false`；`true` 时汇总抛 `IllegalStateException` 阻止启动）
+
+### 修复
+
+- **软删除方言缓存按 EntityManagerFactory 隔离** —— `SoftDeleteHelper.cachedDialect` 原为 JVM 级单个 `static volatile`，同一进程多个数据源（如 MySQL + PostgreSQL）会互相污染方言，导致软删除原生 SQL 使用错误引号/语法；改为 Caffeine `weakKeys` 缓存（EMF 关闭后可回收），瞬态失败（EMF 未就绪等）不写缓存、下次重试；`myjpa-plus.dialect` 系统属性仍为最高优先级；`shutdown()` 改为 `invalidateAll()`
+- **`ConditionBuilder.where(GraphPath, Object)` / `whereLike(GraphPath, String)` javadoc 语义修正** —— 原示例因集合属性未用两参 `then(attr, ElementType.class)` 而无法编译，注释也与实现（前 N-1 段 JOIN、最后一段作为条件字段）不符；`GraphPath` 类注释与 `then(SFunction)` javadoc 同步更正
+
+### 测试
+
+- 新增 `ConditionBuilderGraphPathTest`（9 个用例）：单段路径挂根、多段逐层嵌套 JoinNode、三段嵌套、`whereLike` op 与值、null 值等值语义、null/空路径异常、连续 where 游标复位、同路径重复 where 追加新 JOIN
+- `SoftDeleteHelperCoverageTest` / `SoftDeleteHelperDialectDetectTest` 去反射改为行为断言；新增双 EMF 隔离（MySQL + Oracle 交替解析互不污染）与 null EMF 不缓存用例
+- 新增 `UnknownPropertyValidatorTest`（11 个用例）
+
 ## [1.3.12] - 2026-12-15
 
 > 本版本包含两部分：① 2026-12-14 在 jcc-platform 项目实战中发现并已合入源码、但未记录的改动（此前版本号停留在 1.3.11）；② 字段加密链路的启动校验与加固。

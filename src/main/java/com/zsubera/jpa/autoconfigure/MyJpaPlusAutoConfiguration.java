@@ -69,6 +69,8 @@ import java.util.Optional;
  * <li>{@code myjpa-plus.auto-repository-base-class} — 自动注册 DefaultMyJpaRepository 为仓库基类（默认：true）
  * <li>{@code myjpa-plus.encrypt.validate-on-startup} — 用到加密字段时，启动校验密钥可用性（默认：true；失败阻止启动）
  * <li>{@code myjpa-plus.encrypt.fail-on-wiring-error} — {@code @Encrypt} 缺 {@code @Convert} 时阻止启动（默认：true）
+ * <li>{@code myjpa-plus.config-validation.enabled} — 启动期校验未知的 myjpa-plus 配置键（默认：true；仅 WARN）
+ * <li>{@code myjpa-plus.config-validation.fail-on-unknown} — 发现未知配置键时阻止启动（默认：false）
  * </ul>
  */
 @AutoConfiguration
@@ -77,7 +79,7 @@ import java.util.Optional;
 @Import({SoftDeleteFilterBean.class, MyJpaPlusAutoConfiguration.ModuleCompatibilityChecker.class,
     MyJpaPlusAutoConfiguration.MyJpaPlusConfigInitializer.class, MyJpaPlusAutoConfiguration.JpaAuditingConfig.class,
     MyJpaPlusAutoConfiguration.SlowQueryListenerRegistrar.class, EntityColumnConsistencyChecker.class,
-    EncryptionStartupValidator.class})
+    EncryptionStartupValidator.class, UnknownPropertyValidator.class})
 public class MyJpaPlusAutoConfiguration {
 
     private static final Logger log = LoggerFactory.getLogger(MyJpaPlusAutoConfiguration.class);

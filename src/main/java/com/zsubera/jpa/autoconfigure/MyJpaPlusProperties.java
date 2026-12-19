@@ -58,6 +58,9 @@ public class MyJpaPlusProperties {
     /** 字段加密（@Encrypt）启动校验配置。 */
     private Encrypt encrypt = new Encrypt();
 
+    /** 配置键校验：识别拼错或已废弃的 {@code myjpa-plus.*} 配置键。 */
+    private ConfigValidation configValidation = new ConfigValidation();
+
     /**
      * 数据库方言。留空表示自动检测（从 JDBC 元数据推断）。
      *
@@ -90,6 +93,14 @@ public class MyJpaPlusProperties {
 
     public void setEncrypt(Encrypt encrypt) {
         this.encrypt = encrypt;
+    }
+
+    public ConfigValidation getConfigValidation() {
+        return configValidation;
+    }
+
+    public void setConfigValidation(ConfigValidation configValidation) {
+        this.configValidation = configValidation;
     }
 
     public SoftDelete getSoftDelete() {
@@ -194,6 +205,37 @@ public class MyJpaPlusProperties {
 
         public void setFailOnWiringError(boolean failOnWiringError) {
             this.failOnWiringError = failOnWiringError;
+        }
+    }
+
+    /**
+     * 配置键校验：识别拼错或已废弃的 {@code myjpa-plus.*} 配置键。
+     *
+     * <p>发现未知键时默认仅 WARN 日志并给出拼写建议；{@code fail-on-unknown=true} 时阻止启动。</p>
+     */
+    public static class ConfigValidation {
+        /** 是否启用未知配置键校验。默认 {@code true}。 */
+        private boolean enabled = true;
+
+        /**
+         * 发现未知配置键时是否阻止启动。默认 {@code false}（仅 WARN 日志并给出拼写建议）。
+         */
+        private boolean failOnUnknown = false;
+
+        public boolean isEnabled() {
+            return enabled;
+        }
+
+        public void setEnabled(boolean enabled) {
+            this.enabled = enabled;
+        }
+
+        public boolean isFailOnUnknown() {
+            return failOnUnknown;
+        }
+
+        public void setFailOnUnknown(boolean failOnUnknown) {
+            this.failOnUnknown = failOnUnknown;
         }
     }
 
