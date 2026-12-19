@@ -436,16 +436,20 @@ public interface ConditionBuilder<E, SELF extends ConditionBuilder<E, SELF>> ext
     /**
      * 用类型安全的 {@link GraphPath} 添加等值条件（自动按路径 JOIN）。
      *
+     * <p>路径除最后一段外的每一段都会转为 INNER JOIN，<b>最后一段作为条件字段</b>挂在最深一层
+     * JOIN 内；单段路径不产生 JOIN，条件直接挂在根实体上。</p>
+     *
      * <pre>{@code
-     * GraphPath<SysRole, SysMenu> menuPath = GraphPath.of(SysRole.class)
-     *         .then(SysRole::getRoleMenus)
-     *         .then(SysRoleMenu::getMenu);
-     * s.where(menuPath, "仪表盘");   // 等价于 join(roleMenus).join(roleMenus.menu).eq(name, "仪表盘")
+     * GraphPath<SysRole, String> namePath = GraphPath.of(SysRole.class)
+     *         .then(SysRole::getRoleMenus, SysRoleMenu.class)   // 集合属性用两参 then 显式声明元素类型
+     *         .then(SysRoleMenu::getName);                      // 最后一段 = 条件字段
+     * s.where(namePath, "仪表盘");   // 等价于 join(roleMenus, j -> j.eq(SysRoleMenu::getName, "仪表盘"))
      * }</pre>
      *
-     * @param path  从当前实体出发的路径（最后一段作为条件字段）
-     * @param value 等值比较的值
+     * @param path  从当前实体出发的路径（前 N-1 段作为 JOIN，最后一段作为条件字段）
+     * @param value 等值比较的值（为 null 时等价于 IS NULL）
      * @return 当前构建器以支持链式调用
+     * @throws IllegalArgumentException path 为 null 或不含任何段
      */
     default SELF where(GraphPath<E, ?> path, @org.springframework.lang.Nullable Object value) {
         if (path == null || path.isEmpty()) {
@@ -458,9 +462,17 @@ public interface ConditionBuilder<E, SELF extends ConditionBuilder<E, SELF>> ext
     /**
      * 用 {@link GraphPath} 添加 LIKE 条件（自动按路径 JOIN）。
      *
-     * @param path  从当前实体出发的路径
+     * <pre>{@code
+     * GraphPath<SysRole, String> namePath = GraphPath.of(SysRole.class)
+     *         .then(SysRole::getRoleMenus, SysRoleMenu.class)
+     *         .then(SysRoleMenu::getName);
+     * s.whereLike(namePath, "%管理%");   // 与 like 一致：不自动加 %
+     * }</pre>
+     *
+     * @param path  从当前实体出发的路径（前 N-1 段作为 JOIN，最后一段作为条件字段）
      * @param value 模糊匹配值（不自动加 %，与 {@link #like} 一致）
      * @return 当前构建器以支持链式调用
+     * @throws IllegalArgumentException path 为 null 或不含任何段
      */
     default SELF whereLike(GraphPath<E, ?> path, String value) {
         if (path == null || path.isEmpty()) {

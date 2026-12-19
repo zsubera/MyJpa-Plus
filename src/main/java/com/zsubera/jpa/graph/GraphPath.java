@@ -19,14 +19,14 @@ import java.util.List;
  * <pre>{@code
  * // 一次声明，类型全程受控：SysRole → SysRoleMenu → SysMenu
  * GraphPath.of(SysRole.class)
- *         .then(SysRole::getRoleMenus)     // GraphPath<SysRole, SysRoleMenu>
- *         .then(SysRoleMenu::getMenu)      // GraphPath<SysRole, SysMenu>
- *         .then(SysMenu::getName)          // GraphPath<SysRole, String>
+ *         .then(SysRole::getRoleMenus, SysRoleMenu.class)  // Set<SysRoleMenu>：集合属性显式声明元素类型
+ *         .then(SysRoleMenu::getMenu)                      // GraphPath<SysRole, SysMenu>
+ *         .then(SysMenu::getName)                          // GraphPath<SysRole, String>
  *
  * // 加入实体图
  * EntityGraphHelper.forEntity(SysRole.class).add(path);
  *
- * // 同一套路径还能直接用于查询条件 / 排序（与 join 语义一致）
+ * // 同一套路径还能直接用于查询条件（前 N-1 段 JOIN，最后一段为条件字段）
  * repository.findAll(s -> s.where(path, "仪表盘"));
  * }</pre>
  *
@@ -66,11 +66,13 @@ public final class GraphPath<R, E> {
     /**
      * 追加一层属性。
      *
-     * <p>返回类型由方法引用的<b>返回值类型</b>决定：若返回 {@code Set<SysRoleMenu>}，
-     * 下一层节点类型即 {@code SysRoleMenu}（集合元素类型会被自动展开）。</p>
+     * <p>编译期：下一层泛型参数 {@code X} 即方法引用的<b>返回值类型</b>；运行时 {@code currentType}
+     * 会把集合返回值展开为元素类型（用于归属校验）。因此对集合属性（如 {@code Set<SysRoleMenu>}），
+     * 单参写法得到的编译期类型是 {@code Set<SysRoleMenu>}，无法继续链式调用下一层——
+     * 需要继续链式时请使用两参的 {@link #then(SFunction, Class)}。</p>
      *
      * @param attribute 当前实体上的属性方法引用（{@code E::getX}）
-     * @param <X>       下一层类型
+     * @param <X>       下一层类型（方法引用的返回值类型）
      * @return 新路径节点
      * @throws IllegalArgumentException 属性为 null、或路径与根实体不匹配
      */
