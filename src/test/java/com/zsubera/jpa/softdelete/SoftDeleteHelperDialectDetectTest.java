@@ -5,7 +5,6 @@ import static org.mockito.Mockito.*;
 
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.EntityManagerFactory;
-import java.lang.reflect.Field;
 import java.sql.Connection;
 import java.sql.DatabaseMetaData;
 import java.sql.SQLException;
@@ -27,27 +26,15 @@ import org.junit.jupiter.api.Test;
 class SoftDeleteHelperDialectDetectTest {
 
     @BeforeEach
-    void resetCache() throws Exception {
-        setCachedDialect(null);
+    void resetCache() {
+        SoftDeleteHelper.clearDialectCache();
         System.clearProperty("myjpa-plus.dialect");
     }
 
     @AfterEach
-    void cleanup() throws Exception {
-        setCachedDialect(null);
+    void cleanup() {
+        SoftDeleteHelper.clearDialectCache();
         System.clearProperty("myjpa-plus.dialect");
-    }
-
-    private static void setCachedDialect(String value) throws Exception {
-        Field f = SoftDeleteHelper.class.getDeclaredField("cachedDialect");
-        f.setAccessible(true);
-        f.set(null, value);
-    }
-
-    private static String getCachedDialect() throws Exception {
-        Field f = SoftDeleteHelper.class.getDeclaredField("cachedDialect");
-        f.setAccessible(true);
-        return (String)f.get(null);
     }
 
     /** 构造带空属性表的 EntityManagerFactory mock（不命中 hibernate.dialect 属性分支）。 */
@@ -136,7 +123,9 @@ class SoftDeleteHelperDialectDetectTest {
         mockEmf(em);
         unwrapAlwaysThrows(em);
         assertEquals("postgresql", SoftDeleteHelper.detectDialect(em));
-        assertEquals("postgresql", getCachedDialect());
+        // 结果按 EMF 缓存：第二次调用不再触碰 EM
+        assertEquals("postgresql", SoftDeleteHelper.detectDialect(em));
+        verify(em, times(1)).unwrap(Connection.class);
     }
 
     // ---- JDBC 连接元数据分支（detectFromConnection）----
@@ -343,7 +332,14 @@ class SoftDeleteHelperDialectDetectTest {
         EntityManager em = mock(EntityManager.class);
         when(em.getEntityManagerFactory()).thenThrow(new IllegalStateException("emf not ready"));
         assertEquals("postgresql", SoftDeleteHelper.detectDialect(em));
-        assertNull(getCachedDialect(), "瞬态失败不应缓存方言");
+
+        // 瞬态失败未被缓存：EMF 就绪后同一 em 能重新探测出正确方言
+        EntityManagerFactory emf = mock(EntityManagerFactory.class);
+        when(emf.getProperties()).thenReturn(new HashMap<>());
+        doReturn(emf).when(em).getEntityManagerFactory();
+        Connection conn = mockConnection("MySQL", "jdbc:mysql://localhost/db");
+        when(em.unwrap(Connection.class)).thenReturn(conn);
+        assertEquals("mysql", SoftDeleteHelper.detectDialect(em));
     }
 
     @Test
@@ -353,9 +349,43 @@ class SoftDeleteHelperDialectDetectTest {
         Connection conn = mockConnection("MySQL", "jdbc:mysql://localhost/db");
         when(em.unwrap(Connection.class)).thenReturn(conn);
         assertEquals("mysql", SoftDeleteHelper.detectDialect(em));
-        assertEquals("mysql", getCachedDialect());
         // 第二次命中缓存，不再触碰 EM
         assertEquals("mysql", SoftDeleteHelper.detectDialect(em));
         verify(em, times(1)).unwrap(Connection.class);
+    }
+
+    // ---- 多数据源隔离（按 EntityManagerFactory 缓存）----
+
+    @Test
+    void twoEntityManagers_resolveIndependentDialects() throws Exception {
+        EntityManager emMySql = mock(EntityManager.class);
+        mockEmf(emMySql);
+        Connection connMy = mockConnection("MySQL", "jdbc:mysql://localhost/db");
+        when(emMySql.unwrap(Connection.class)).thenReturn(connMy);
+
+        EntityManager emOracle = mock(EntityManager.class);
+        mockEmf(emOracle);
+        Connection connOra = mockConnection("Oracle", "jdbc:oracle:thin:@localhost:1521");
+        when(emOracle.unwrap(Connection.class)).thenReturn(connOra);
+
+        assertEquals("mysql", SoftDeleteHelper.detectDialect(emMySql));
+        assertEquals("oracle", SoftDeleteHelper.detectDialect(emOracle));
+        // 交叉再取一次：各自命中自己的缓存，不会互相污染
+        assertEquals("mysql", SoftDeleteHelper.detectDialect(emMySql));
+        assertEquals("oracle", SoftDeleteHelper.detectDialect(emOracle));
+        verify(emMySql, times(1)).unwrap(Connection.class);
+        verify(emOracle, times(1)).unwrap(Connection.class);
+    }
+
+    @Test
+    void nullEntityManagerFactory_fallsBackToProbeWithoutCache() throws Exception {
+        EntityManager em = mock(EntityManager.class); // getEntityManagerFactory() 返回 null
+        Connection conn = mockConnection("PostgreSQL", "jdbc:postgresql://localhost/db");
+        when(em.unwrap(Connection.class)).thenReturn(conn);
+
+        assertEquals("postgresql", SoftDeleteHelper.detectDialect(em));
+        assertEquals("postgresql", SoftDeleteHelper.detectDialect(em));
+        // 无 EMF 无法按数据源隔离缓存：每次都重新探测
+        verify(em, times(2)).unwrap(Connection.class);
     }
 }

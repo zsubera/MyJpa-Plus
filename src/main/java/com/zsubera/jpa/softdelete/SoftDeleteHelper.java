@@ -64,8 +64,13 @@ public final class SoftDeleteHelper {
     private static final int MAX_CACHE_SIZE = 1024;
     private static final Logger log = org.slf4j.LoggerFactory.getLogger(SoftDeleteHelper.class);
 
-    /** 缓存检测到的数据库方言，避免重复检测 */
-    private static volatile String cachedDialect;
+    /**
+     * 按 EntityManagerFactory 缓存检测到的数据库方言，避免重复检测。
+     *
+     * <p>同一 JVM 内存在多个数据源（不同方言）时互不干扰；weakKeys 保证 EMF 关闭后可被回收。</p>
+     */
+    private static final Cache<jakarta.persistence.EntityManagerFactory, String> DIALECT_CACHE =
+        Caffeine.newBuilder().weakKeys().maximumSize(16).build();
 
     /**
      * SQL 保留字集合（MySQL + PostgreSQL 交集），用于表名验证。
@@ -188,8 +193,26 @@ public final class SoftDeleteHelper {
      * @return 数据库方言字符串（"mysql"、"postgresql"、"oracle"、"sqlserver"）
      */
     static String detectDialect(jakarta.persistence.EntityManager em) {
-        // 优先使用缓存
-        String cached = cachedDialect;
+        // 优先使用系统属性（显式指定方言，最高优先级；不触碰 em，避免影响多数据源）
+        String manualDialect = System.getProperty("myjpa-plus.dialect");
+        if (manualDialect != null && !manualDialect.isEmpty()) {
+            return manualDialect.toLowerCase();
+        }
+
+        // 取 EntityManagerFactory 作为缓存键：同 JVM 内多个数据源（不同方言）互不污染
+        jakarta.persistence.EntityManagerFactory emf;
+        try {
+            emf = em.getEntityManagerFactory();
+        } catch (Exception e) {
+            log.warn("Failed to detect database dialect, will retry on next call: {}", e.getMessage());
+            return "postgresql";
+        }
+        if (emf == null) {
+            // 非标准实现拿不到 EMF：无法按数据源隔离缓存，直接探测
+            return resolveDialect(em).dialect();
+        }
+
+        String cached = DIALECT_CACHE.getIfPresent(emf);
         if (cached != null) {
             return cached;
         }
@@ -197,78 +220,84 @@ public final class SoftDeleteHelper {
         // 同步检测方言，避免并发检测导致的连接问题
         synchronized (SoftDeleteHelper.class) {
             // 双重检查缓存
-            cached = cachedDialect;
+            cached = DIALECT_CACHE.getIfPresent(emf);
             if (cached != null) {
                 return cached;
             }
+            DialectResolution resolution = resolveDialect(em);
+            if (resolution.cacheable()) {
+                DIALECT_CACHE.put(emf, resolution.dialect());
+            }
+            return resolution.dialect();
+        }
+    }
 
-            // 优先使用系统属性
-            String manualDialect = System.getProperty("myjpa-plus.dialect");
-            if (manualDialect != null && !manualDialect.isEmpty()) {
-                cachedDialect = manualDialect.toLowerCase();
-                return cachedDialect;
+    /**
+     * 清除方言缓存。用于应用关闭、热部署或运行期切换数据源/方言的场景。
+     */
+    static void clearDialectCache() {
+        DIALECT_CACHE.invalidateAll();
+    }
+
+    /** 方言探测结果；{@code cacheable=false} 表示瞬态失败（不应写入缓存，下次调用重试）。 */
+    private record DialectResolution(String dialect, boolean cacheable) {
+    }
+
+    /**
+     * 执行实际的方言探测（多级降级）：hibernate.dialect 属性 → JDBC 连接元数据 → Hibernate 方言对象 → 默认值。
+     */
+    private static DialectResolution resolveDialect(jakarta.persistence.EntityManager em) {
+        try {
+            jakarta.persistence.EntityManagerFactory emf = em.getEntityManagerFactory();
+            // 检查 Hibernate dialect 属性
+            Object dialectProp = emf != null ? emf.getProperties().get("hibernate.dialect") : null;
+            if (dialectProp != null) {
+                String dialectStr = dialectProp.toString().toLowerCase();
+                log.debug("Detected Hibernate dialect property: {}", dialectStr);
+                if (dialectStr.contains("mysql")) {
+                    return new DialectResolution("mysql", true);
+                } else if (dialectStr.contains("postgresql")) {
+                    return new DialectResolution("postgresql", true);
+                } else if (dialectStr.contains("oracle")) {
+                    return new DialectResolution("oracle", true);
+                } else if (dialectStr.contains("sqlserver") || dialectStr.contains("microsoft")) {
+                    return new DialectResolution("sqlserver", true);
+                }
             }
 
-            // 通过 Hibernate SessionFactory 的数据库方言检测
+            // 尝试通过 JDBC 获取连接。
+            // 注意：事务内 EntityManager.unwrap(Connection.class) 在部分实现下会抛异常，
+            // 因此这里做多级降级：unwrap → Session.doReturningWork（Hibernate）→ 方言类名。
+            java.sql.Connection conn = null;
             try {
-                jakarta.persistence.EntityManagerFactory emf = em.getEntityManagerFactory();
-                // 检查 Hibernate dialect 属性
-                Object dialectProp = emf.getProperties().get("hibernate.dialect");
-                if (dialectProp != null) {
-                    String dialectStr = dialectProp.toString().toLowerCase();
-                    log.debug("Detected Hibernate dialect property: {}", dialectStr);
-                    if (dialectStr.contains("mysql")) {
-                        cachedDialect = "mysql";
-                        return cachedDialect;
-                    } else if (dialectStr.contains("postgresql")) {
-                        cachedDialect = "postgresql";
-                        return cachedDialect;
-                    } else if (dialectStr.contains("oracle")) {
-                        cachedDialect = "oracle";
-                        return cachedDialect;
-                    } else if (dialectStr.contains("sqlserver") || dialectStr.contains("microsoft")) {
-                        cachedDialect = "sqlserver";
-                        return cachedDialect;
-                    }
-                }
-
-                // 尝试通过 JDBC 获取连接。
-                // 注意：事务内 EntityManager.unwrap(Connection.class) 在部分实现下会抛异常，
-                // 因此这里做多级降级：unwrap → Session.doReturningWork（Hibernate）→ 方言类名。
-                java.sql.Connection conn = null;
-                try {
-                    conn = em.unwrap(java.sql.Connection.class);
-                } catch (Exception ex) {
-                    log.debug("Failed to unwrap Connection directly: {}", ex.getMessage());
-                }
-                if (conn == null) {
-                    conn = connectionViaHibernate(em);
-                }
-
-                if (conn != null) {
-                    String dialect = detectFromConnection(conn);
-                    if (dialect != null) {
-                        cachedDialect = dialect;
-                        return cachedDialect;
-                    }
-                }
-
-                // 最后一层：从 Hibernate 的方言对象类名推断（不依赖连接）
-                String fromDialectObject = detectFromDialectObject(em);
-                if (fromDialectObject != null) {
-                    cachedDialect = fromDialectObject;
-                    return cachedDialect;
-                }
-
-                log.warn("Could not detect database dialect, defaulting to postgresql");
-                cachedDialect = "postgresql";
-                return cachedDialect;
-            } catch (Exception e) {
-                log.warn("Failed to detect database dialect, will retry on next call: {}", e.getMessage());
-                // 不缓存失败结果 — 瞬态错误（连接超时、Hibernate 属性未就绪）不应永久锁定方言，
-                // 否则 MySQL/Oracle/SQL Server 上所有原生 SQL 都会使用错误语法。
-                return "postgresql";
+                conn = em.unwrap(java.sql.Connection.class);
+            } catch (Exception ex) {
+                log.debug("Failed to unwrap Connection directly: {}", ex.getMessage());
             }
+            if (conn == null) {
+                conn = connectionViaHibernate(em);
+            }
+
+            if (conn != null) {
+                String dialect = detectFromConnection(conn);
+                if (dialect != null) {
+                    return new DialectResolution(dialect, true);
+                }
+            }
+
+            // 最后一层：从 Hibernate 的方言对象类名推断（不依赖连接）
+            String fromDialectObject = detectFromDialectObject(em);
+            if (fromDialectObject != null) {
+                return new DialectResolution(fromDialectObject, true);
+            }
+
+            log.warn("Could not detect database dialect, defaulting to postgresql");
+            return new DialectResolution("postgresql", true);
+        } catch (Exception e) {
+            log.warn("Failed to detect database dialect, will retry on next call: {}", e.getMessage());
+            // 不缓存失败结果 — 瞬态错误（连接超时、Hibernate 属性未就绪）不应永久锁定方言，
+            // 否则 MySQL/Oracle/SQL Server 上所有原生 SQL 都会使用错误语法。
+            return new DialectResolution("postgresql", false);
         }
     }
 
@@ -827,7 +856,7 @@ public final class SoftDeleteHelper {
         COLUMN_NAME_CACHE.clear();
         ID_COLUMN_NAME_CACHE.clear();
         RESOLVED_VALUE_CACHE.clear();
-        cachedDialect = null;
+        DIALECT_CACHE.invalidateAll();
     }
 
     /**

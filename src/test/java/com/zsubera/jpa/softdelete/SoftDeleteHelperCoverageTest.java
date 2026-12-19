@@ -5,11 +5,15 @@ import static org.mockito.Mockito.*;
 
 import com.zsubera.jpa.annotation.SoftDelete;
 import jakarta.persistence.EntityManager;
+import jakarta.persistence.EntityManagerFactory;
 import jakarta.persistence.Id;
 import jakarta.persistence.criteria.CriteriaBuilder;
 import jakarta.persistence.criteria.Path;
 import jakarta.persistence.criteria.Root;
 import java.lang.reflect.Field;
+import java.sql.Connection;
+import java.sql.DatabaseMetaData;
+import java.util.Collections;
 import org.junit.jupiter.api.Test;
 
 class SoftDeleteHelperCoverageTest {
@@ -209,18 +213,23 @@ class SoftDeleteHelperCoverageTest {
     // ---- detectDialect ----
 
     @Test
-    void detectDialect_withCachedDialect() throws Exception {
-        // Set cachedDialect via reflection
-        Field f = SoftDeleteHelper.class.getDeclaredField("cachedDialect");
-        f.setAccessible(true);
-        String old = (String)f.get(null);
-        try {
-            f.set(null, "mysql");
-            EntityManager em = mock(EntityManager.class);
-            assertEquals("mysql", SoftDeleteHelper.detectDialect(em));
-        } finally {
-            f.set(null, old);
-        }
+    void detectDialect_cachesResultPerEntityManagerFactory() throws Exception {
+        SoftDeleteHelper.clearDialectCache();
+        EntityManager em = mock(EntityManager.class);
+        EntityManagerFactory emf = mock(EntityManagerFactory.class);
+        when(emf.getProperties()).thenReturn(Collections.emptyMap());
+        when(em.getEntityManagerFactory()).thenReturn(emf);
+        Connection conn = mock(Connection.class);
+        DatabaseMetaData md = mock(DatabaseMetaData.class);
+        when(conn.getMetaData()).thenReturn(md);
+        when(md.getDatabaseProductName()).thenReturn("MySQL");
+        when(md.getURL()).thenReturn("jdbc:mysql://localhost/db");
+        when(em.unwrap(Connection.class)).thenReturn(conn);
+
+        assertEquals("mysql", SoftDeleteHelper.detectDialect(em));
+        // 第二次命中按 EMF 隔离的缓存，不再触碰 EM
+        assertEquals("mysql", SoftDeleteHelper.detectDialect(em));
+        verify(em, times(1)).unwrap(Connection.class);
     }
 
     // ---- shutdown ----
