@@ -7,6 +7,7 @@ import com.zsubera.jpa.spec.TestEntity;
 import com.zsubera.jpa.spec.TestEntityRepository;
 import java.util.ArrayList;
 import java.util.List;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -40,6 +41,16 @@ class BatchSaveTemplateTest {
 
     @BeforeEach
     void cleanUp() {
+        repository.deleteAll();
+        repository.flush();
+    }
+
+    /**
+     * 本类的 NOT_SUPPORTED 方法绕过 @DataJpaTest 事务真实提交，类结束后不留残留数据污染其他测试类。
+     * （deleteAll 在 REQUIRED 事务中执行，可清除这些已提交记录。）
+     */
+    @AfterEach
+    void cleanUpAfterEach() {
         repository.deleteAll();
         repository.flush();
     }

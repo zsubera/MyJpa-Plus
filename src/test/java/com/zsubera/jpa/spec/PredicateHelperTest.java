@@ -11,6 +11,7 @@ import jakarta.persistence.criteria.Root;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 import org.springframework.test.context.ContextConfiguration;
@@ -23,6 +24,16 @@ class PredicateHelperTest {
 
     @PersistenceContext
     private EntityManager em;
+
+    /**
+     * 本类直连真实 MySQL（Replace.NONE），且其他测试类会用 NOT_SUPPORTED/REQUIRES_NEW 绕过事务提交数据。
+     * 每个用例执行前清空 test_entity，保证断言基于干净表，不受测试执行顺序影响。
+     */
+    @BeforeEach
+    void cleanTestEntity() {
+        em.createNativeQuery("DELETE FROM test_entity").executeUpdate();
+        em.clear();
+    }
 
     @Test
     void escapeLikeWildcards_null_returnsNull() {

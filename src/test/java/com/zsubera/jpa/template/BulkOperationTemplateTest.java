@@ -64,6 +64,10 @@ class BulkOperationTemplateTest {
 
     @AfterEach
     void clearEntityManager() {
+        // 本类的 NOT_SUPPORTED 方法绕过 @DataJpaTest 事务真实提交，
+        // 用 REQUIRED 事务清库，避免残留数据污染其他测试类。
+        repository.deleteAll();
+        repository.flush();
         entityManager.clear();
     }
 
