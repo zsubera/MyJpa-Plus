@@ -3,7 +3,7 @@
 所有显著变更均记录在本文件中。格式基于 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
 版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
-## [Unreleased]
+## [1.3.13] - 2026-12-20
 
 ### 新增
 
@@ -22,6 +22,7 @@
 - 新增 `ConditionBuilderGraphPathTest`（9 个用例）：单段路径挂根、多段逐层嵌套 JoinNode、三段嵌套、`whereLike` op 与值、null 值等值语义、null/空路径异常、连续 where 游标复位、同路径重复 where 追加新 JOIN
 - `SoftDeleteHelperCoverageTest` / `SoftDeleteHelperDialectDetectTest` 去反射改为行为断言；新增双 EMF 隔离（MySQL + Oracle 交替解析互不污染）与 null EMF 不缓存用例
 - 新增 `UnknownPropertyValidatorTest`（11 个用例）
+- 测试隔离加固：给直连真实 MySQL 的断言类加 `@BeforeEach` 清库，给含 `NOT_SUPPORTED`/`REQUIRES_NEW` 的测试类加 `@AfterEach` 清库，消除跨测试类数据污染导致的 count 断言失败
 
 ## [1.3.12] - 2026-12-15
 
